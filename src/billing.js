@@ -1,0 +1,89 @@
+// Orion Plus: $9.99/month through Stripe Checkout unlocks a second, independent Orion. This is Orion's only paid upgrade.
+//
+//   POST /api/billing/checkout   start a Stripe Checkout session (signed-in or anonymous Orion account)
+//   POST /api/billing/portal     open Stripe's customer portal to update the card or cancel
+//   GET  /api/billing            the person's plan
+//   POST /api/billing/webhook    Stripe tells Orion what happened (signature checked; the only source of truth)
+//
+// Needs STRIPE_SECRET_KEY, STRIPE_PRICE_ID (the $9.99/month price) and STRIPE_WEBHOOK_SECRET.
+// Access rule (hasPlus): 'active' or 'past_due' (Stripe is retrying a failed card). 'canceled' locks the second Orion; its data stays.
+// Without them the endpoints say plainly that payments aren't set up; nothing pretends to charge.
+import { json, bad, now, first, run, id } from './lib.js';
+
+const stripe = async (env, path, params) => {
+  const r = await fetch('https://api.stripe.com/v1/' + path, { method: 'POST', signal: AbortSignal.timeout(15000), headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error?.message || `Stripe error ${r.status}`);
+  return j;
+};
+const ready = env => !!(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_ID);
+const NOT_READY = 'Payments are not set up on this Orion server yet, so nothing can be charged. Your free Orion keeps working.';
+
+export async function billingApi(env, req, p, m, body, u) {
+  if (p === '/api/billing' && m === 'GET') {
+    const s = await first(env.DB, `SELECT status,started_at,canceled_at,current_period_end FROM subscriptions WHERE user_id=? ORDER BY started_at DESC LIMIT 1`, u.id);
+    return json({ available: ready(env), plan: 'Orion Plus', price: 9.99, currency: 'usd', interval: 'month', renews: 'Renews every month until you cancel. Cancel anytime; you keep Plus until the end of the paid month.', subscription: s || null, plus: await hasPlus(env, u.id) });
+  }
+  if (p === '/api/billing/checkout' && m === 'POST') {
+    if (!ready(env)) bad(NOT_READY, 503);
+    if (await hasPlus(env, u.id)) bad('You already have Orion Plus. Manage it from Orion Plus in the menu.', 409);
+    const base = env.APP_URL.replace(/\/$/, '');
+    const params = { mode: 'subscription', 'line_items[0][price]': env.STRIPE_PRICE_ID, 'line_items[0][quantity]': '1', client_reference_id: u.id, 'metadata[user_id]': u.id, 'subscription_data[metadata][user_id]': u.id,
+      success_url: `${base}/#second?paid=1`, cancel_url: `${base}/#second?canceled=1`, allow_promotion_codes: 'false' };
+    if (u.email) params.customer_email = u.email;
+    const s = await stripe(env, 'checkout/sessions', params);
+    return json({ url: s.url });
+  }
+  if (p === '/api/billing/portal' && m === 'POST') {
+    if (!ready(env)) bad(NOT_READY, 503);
+    const s = await first(env.DB, `SELECT stripe_customer_id FROM subscriptions WHERE user_id=? AND stripe_customer_id IS NOT NULL ORDER BY started_at DESC LIMIT 1`, u.id);
+    if (!s) bad("There's no subscription to manage yet.", 404);
+    const r = await stripe(env, 'billing_portal/sessions', { customer: s.stripe_customer_id, return_url: env.APP_URL.replace(/\/$/, '') + '/#second' });
+    return json({ url: r.url });
+  }
+  return null;
+}
+
+// Stripe signature: header "t=TIMESTAMP,v1=HEX"; HMAC-SHA256 over `${t}.${rawBody}` with the webhook secret.
+async function verify(env, raw, header) {
+  if (!env.STRIPE_WEBHOOK_SECRET || !header) return false;
+  const parts = Object.fromEntries(header.split(',').map(x => x.split('=')).filter(x => x.length === 2).map(([k, v]) => [k, v]));
+  const sigs = header.split(',').filter(x => x.startsWith('v1=')).map(x => x.slice(3)), t = Number(parts.t);
+  if (!t || Math.abs(Date.now() / 1000 - t) > 300 || !sigs.length) return false;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.STRIPE_WEBHOOK_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${t}.${raw}`)))].map(b => b.toString(16).padStart(2, '0')).join('');
+  return sigs.some(s => s.length === mac.length && [...s].reduce((d, c, i) => d | (c.charCodeAt(0) ^ mac.charCodeAt(i)), 0) === 0);
+}
+const STATUS = { active: 'active', trialing: 'active', past_due: 'past_due', unpaid: 'past_due', canceled: 'canceled', incomplete: 'incomplete', incomplete_expired: 'canceled', paused: 'canceled' };
+
+export async function billingWebhook(env, req) {
+  const raw = await req.text();
+  if (!(await verify(env, raw, req.headers.get('stripe-signature')))) return json({ error: 'Bad signature' }, 400);
+  const ev = JSON.parse(raw), o = ev.data?.object || {};
+  if (ev.type === 'checkout.session.completed' && o.mode === 'subscription') {
+    const uid = o.client_reference_id || o.metadata?.user_id; if (!uid || !(await first(env.DB, `SELECT 1 FROM users WHERE id=?`, uid))) return json({ ok: true, ignored: 'unknown user' });
+    await run(env.DB, `INSERT INTO subscriptions(id,user_id,stripe_subscription_id,stripe_customer_id,status,price_cents) VALUES(?,?,?,?, 'active',999)
+      ON CONFLICT(stripe_subscription_id) DO UPDATE SET status='active',stripe_customer_id=excluded.stripe_customer_id`, id('sub_'), uid, o.subscription, o.customer);
+    await syncAgents(env, uid);
+    await run(env.DB, `INSERT INTO activity(user_id,kind,detail) VALUES(?,?,?)`, uid, 'subscribed', JSON.stringify({ plan: 'Orion Plus', price: '$9.99/month' }));
+  } else if (ev.type?.startsWith('customer.subscription.')) {
+    const st = ev.type === 'customer.subscription.deleted' ? 'canceled' : (STATUS[o.status] || 'incomplete');
+    await run(env.DB, `UPDATE subscriptions SET status=?,canceled_at=CASE WHEN ?='canceled' THEN coalesce(canceled_at,?) ELSE NULL END,current_period_end=? WHERE stripe_subscription_id=?`, st, st, now(), o.current_period_end ? new Date(o.current_period_end * 1000).toISOString() : null, o.id);
+    const row = await first(env.DB, `SELECT user_id FROM subscriptions WHERE stripe_subscription_id=?`, o.id); if (row) await syncAgents(env, row.user_id);
+  } else if (ev.type === 'invoice.paid' || ev.type === 'invoice.payment_failed') {
+    const sub = await first(env.DB, `SELECT id FROM subscriptions WHERE stripe_subscription_id=?`, o.subscription);
+    if (sub && o.payment_intent) await run(env.DB, `INSERT INTO payments(id,subscription_id,stripe_payment_intent,amount_cents,status,failure_reason) VALUES(?,?,?,?,?,?) ON CONFLICT(stripe_payment_intent) DO UPDATE SET status=excluded.status`,
+      id('pay_'), sub.id, o.payment_intent, o.amount_paid || o.amount_due || 999, ev.type === 'invoice.paid' ? 'succeeded' : 'failed', ev.type === 'invoice.paid' ? null : 'Card declined or payment failed');
+    if (sub && ev.type === 'invoice.payment_failed') await run(env.DB, `UPDATE subscriptions SET status='past_due' WHERE id=?`, sub.id);
+    if (sub && ev.type === 'invoice.paid') await run(env.DB, `UPDATE subscriptions SET status='active' WHERE id=? AND status='past_due'`, sub.id);
+  }
+  return json({ ok: true });
+}
+
+// ---------- entitlements, enforced here on the server ----------
+export const hasPlus = async (env, uid) => !!(await first(env.DB, `SELECT 1 FROM subscriptions WHERE user_id=? AND status IN ('active','past_due')`, uid));
+// Lock the second Orion when Plus ends; unlock it (with everything as it was) when Plus comes back.
+export async function syncAgents(env, uid) {
+  const on = await hasPlus(env, uid);
+  await run(env.DB, `UPDATE agents SET status=? WHERE user_id=? AND is_second=1 AND status IN ('available','locked')`, on ? 'available' : 'locked', uid);
+}

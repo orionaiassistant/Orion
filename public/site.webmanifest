@@ -1,0 +1,1 @@
+{"name":"Orion","short_name":"Orion","description":"Your own personal assistant.","start_url":"/#orion","display":"standalone","background_color":"#060B18","theme_color":"#060B18","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png"},{"src":"icon-512.png","sizes":"512x512","type":"image/png"},{"src":"icon.svg","sizes":"any","type":"image/svg+xml"}]}

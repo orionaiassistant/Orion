@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Orion Voice Lab</title><meta name="robots" content="noindex">
+<link rel="icon" href="/icon.svg">
+<style>
+:root{color-scheme:dark;--b:#0A1020;--c:#111a30;--l:rgb(255 255 255/.09);--t:#E7ECF7;--m:#93A6C6;--a:#5B8DFF}
+*{box-sizing:border-box}body{margin:0;background:var(--b);color:var(--t);font:15px/1.5 Inter,system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:28px 20px 60px}h1{margin:0 0 4px;font-size:28px;letter-spacing:-.02em}p.m{color:var(--m);margin:0 0 22px}
+.card{background:var(--c);border:1px solid var(--l);border-radius:18px;padding:18px;margin-bottom:16px}
+label{display:block;font-size:13px;color:var(--m);margin:0 0 6px}textarea,select,input{width:100%;background:#0C1426;color:var(--t);border:1px solid var(--l);border-radius:10px;padding:10px;font:inherit}
+.row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}button{background:var(--a);color:#fff;border:0;border-radius:999px;padding:10px 18px;font:600 14px Inter,system-ui;cursor:pointer}button.g{background:none;border:1px solid var(--l)}
+table{width:100%;border-collapse:collapse;font-size:13.5px}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--l)}th{color:var(--m);font-weight:600}
+.run{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:10px;border:1px solid var(--l);border-radius:12px;margin-top:8px}.run small{color:var(--m)}
+.rate{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.rate select{width:auto;padding:4px 6px;font-size:12px}
+.err{color:#FFB3C0}
+</style></head><body><main>
+<h1>Voice Lab</h1><p class="m">Run the same script on every engine, voice and mode. Listen, rate, and compare latency. Admins only: sign in at <a href="/#admin" style="color:#8FB8FF">/#admin</a> first.</p>
+<div class="card"><label for="s">Script</label><textarea id="s" rows="3">Good morning. Your 3 PM meeting moved to 4, and you have one thing due today: the project outline. Want me to block an hour for it?</textarea>
+<div class="row"><div><label for="e">Engine</label><select id="e"><option value="aura">Aura-2 (Workers AI)</option><option value="eleven">ElevenLabs</option></select></div>
+<div><label for="v">Voice</label><select id="v"><option>bright</option><option>warm</option><option>smooth</option><option>calm</option></select></div>
+<div><label for="md">Mode</label><select id="md"><option>standard</option><option>polaris</option><option>nova</option><option>atlas</option><option>aura</option></select></div>
+<div style="display:flex;align-items:flex-end;gap:8px"><button id="go">Run</button><button class="g" id="all">Run all 4 voices</button></div></div>
+<div id="runs"></div></div>
+<div class="card"><h3 style="margin:0 0 10px">Results so far</h3><div id="res">Loading…</div><p class="m" id="cost" style="margin:10px 0 0"></p></div>
+<script>
+const $=s=>document.querySelector(s),api=(p,o={})=>fetch('/admin/api'+p,{credentials:'include',...o,headers:{'Content-Type':'application/json','X-Orion-Admin':'1'}});
+async function load(){const r=await api('/voicelab');if(!r.ok){$('#res').innerHTML='<span class="err">Sign in as an admin first.</span>';return}const d=await r.json();
+ $('#cost').textContent=`Engines ready: ${Object.entries(d.engines).filter(([,v])=>v).map(([k])=>k).join(', ')||'none'}. ${d.cost.aura}. ${d.cost.eleven}.`;
+ $('#res').innerHTML=d.results.length?`<table><tr><th>Engine</th><th>Voice</th><th>Mode</th><th>Runs</th><th>First audio</th><th>Total</th><th>Natural</th><th>Clarity</th><th>Expressive</th><th>Pronunciation</th></tr>${d.results.map(x=>`<tr><td>${x.provider}</td><td>${x.voice}</td><td>${x.mode}</td><td>${x.n}</td><td>${x.fb??'–'} ms</td><td>${x.total??'–'} ms</td><td>${x.naturalness??'–'}</td><td>${x.clarity??'–'}</td><td>${x.expressive??'–'}</td><td>${x.pronunciation??'–'}</td></tr>`).join('')}</table>`:'No runs yet.'}
+async function run(voice){const body={text:$('#s').value,engine:$('#e').value,voice:voice||$('#v').value,mode:$('#md').value};const t0=performance.now();const r=await api('/voicelab/run',{method:'POST',body:JSON.stringify(body)});
+ const box=document.createElement('div');box.className='run';$('#runs').prepend(box);
+ if(!r.ok){const e=await r.json().catch(()=>({}));box.innerHTML=`<span class="err">${body.engine} · ${body.voice}: ${e.error||r.status}</span>`;return}
+ const id=r.headers.get('x-lab-id'),fb=r.headers.get('x-first-byte-ms'),tot=r.headers.get('x-total-ms'),url=URL.createObjectURL(await r.blob()),rt=Math.round(performance.now()-t0);
+ const sel=k=>`<select data-k="${k}" aria-label="${k}"><option value="">${k}</option>${[1,2,3,4,5].map(n=>`<option>${n}</option>`).join('')}</select>`;
+ box.innerHTML=`<div><b>${body.engine} · ${body.voice} · ${body.mode}</b> <small>server first audio ${fb} ms · server total ${tot} ms · round trip ${rt} ms</small><audio controls src="${url}" style="width:100%;margin-top:6px"></audio><div class="rate">${sel('natural')}${sel('clarity')}${sel('expressive')}${sel('pronunciation')}<input placeholder="notes" style="width:200px;padding:4px 8px;font-size:12px"></div></div><button class="g">Save rating</button>`;
+ box.querySelector('button').onclick=async()=>{const b={};box.querySelectorAll('select').forEach(s=>b[s.dataset.k]=s.value);b.notes=box.querySelector('input').value;await api(`/voicelab/${id}/rate`,{method:'POST',body:JSON.stringify(b)});box.querySelector('button').textContent='Saved';load()};
+ load()}
+$('#go').onclick=()=>run();$('#all').onclick=async()=>{for(const v of ['bright','warm','smooth','calm'])await run(v)};load();
+</script></main></body></html>

@@ -1,0 +1,13 @@
+{
+  "name": "orion-cloudflare",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:migrate": "wrangler d1 migrations apply orion --remote",
+    "db:migrate:local": "wrangler d1 migrations apply orion --local",
+    "admin": "node scripts/create-super-admin.js"
+  },
+  "devDependencies": { "wrangler": "^4" }
+}
