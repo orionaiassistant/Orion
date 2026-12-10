@@ -139,7 +139,7 @@ export async function memoryApi(env, req, p, m, body, u) {
     if (body.learn !== undefined) prefs.learn = !!body.learn;
     if (body.provider !== undefined) prefs.provider = ['orion', 'claude', 'chatgpt'].includes(body.provider) ? body.provider : 'orion';
     if (body.history !== undefined) prefs.history = !!body.history;
-    const MODES = ['polaris', 'nova', 'atlas', 'aura'];
+    const MODES = ['orion', 'polaris', 'nova', 'atlas', 'aura'];
     if (body.mode !== undefined) prefs.mode = MODES.includes(body.mode) ? body.mode : bad('Unknown mode');
     if (body.modeDefault !== undefined) prefs.modeDefault = MODES.includes(body.modeDefault) ? body.modeDefault : bad('Unknown mode');
     await run(env.DB, `UPDATE users SET prefs=? WHERE id=?`, JSON.stringify(prefs), uid); u.prefs = JSON.stringify(prefs);

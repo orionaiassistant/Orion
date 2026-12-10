@@ -1,0 +1,35 @@
+// Notifications (free Web Push), texts (optional) and due reminders.
+import { DatabaseSync } from 'node:sqlite';
+import fs from 'node:fs';
+import crypto from 'node:crypto';
+const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
+const sqlite = new DatabaseSync(':memory:'); for (const f of ['0001_init.sql', '0002_memory.sql', '0003_connected_intelligence.sql', '0004_billing.sql', '0005_orion_plus.sql', '0006_streaks.sql', '0007_voice_email_hooks.sql', '0008_streak_shields.sql', '0009_streak_comeback_nudges.sql', '0010_founders.sql', '0011_notifications.sql', '0012_messages.sql']) sqlite.exec(fs.readFileSync(ROOT + '/migrations/' + f, 'utf8'));
+const norm = v => v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v;
+const DB = { prepare(sql) { const st = sqlite.prepare(sql); let ps = []; const o = { bind(...p) { ps = p.map(norm); return o; }, async all() { return { results: st.all(...ps) }; }, async first() { return st.get(...ps) ?? null; }, async run() { const r = st.run(...ps); return { meta: { changes: Number(r.changes) } }; } }; return o; } };
+globalThis.caches = { default: { match: async () => null, put: async () => {} } };
+const sent = []; const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, init = {}) => { url = String(url); if (url.startsWith('https://fcm.googleapis.com/')) { sent.push({ url, auth: init.headers?.Authorization }); return new Response(null, { status: url.includes('gone') ? 410 : 201 }); } if (url.startsWith('https://api.resend.com/')) { sent.push({ url, body: String(init.body) }); return Response.json({ id: 'em_1' }); } if (url.startsWith('https://api.stripe.com/')) { sent.push({ url, body: String(init.body) }); if (url.includes('checkout/sessions')) return Response.json({ id: 'cs_1', url: 'https://checkout.stripe.com/c/pay/cs_1' }); if (url.includes('billing_portal')) return Response.json({ url: 'https://billing.stripe.com/p/session/1' }); } return realFetch(url, init); };
+const base = { DB, SESSION_SALT: 's'.repeat(24), APP_URL: 'https://orion.test', ASSETS: { fetch: async () => new Response('') } };
+const env = { ENCRYPTION_KEY: 'ab'.repeat(32),  ...base, STRIPE_SECRET_KEY: 'sk_test_x', STRIPE_PRICE_ID: 'price_5', STRIPE_WEBHOOK_SECRET: 'whsec_test' };
+const { default: worker } = await import(ROOT + '/src/index.js');
+let cookie = ''; const call = async (m, p, b, e = env, headers = {}) => { const res = await worker.fetch(new Request('https://orion.test' + p, { method: m, headers: { 'Content-Type': 'application/json', 'X-Orion': '1', cookie, ...headers }, body: b === undefined ? undefined : typeof b === 'string' ? b : JSON.stringify(b) }), e, { waitUntil() {} }); const sc = res.headers.get('set-cookie'); if (sc?.includes('orion_sid')) cookie = sc.split(';')[0]; const t = await res.text(); try { return { status: res.status, body: JSON.parse(t) }; } catch { return { status: res.status, body: t }; } };
+const ok = (c, l) => { console.log((c ? 'PASS ' : 'FAIL ') + l); if (!c) process.exitCode = 1; };
+const sign = (payload, secret = 'whsec_test', t = Math.floor(Date.now() / 1000)) => `t=${t},v1=${crypto.createHmac('sha256', secret).update(`${t}.${payload}`).digest('hex')}`;
+
+let r = await call('GET', '/api/push/key'); ok(r.status === 200 && r.body.publicKey.length > 80, 'the server makes its own notification keys');
+const k2 = (await call('GET', '/api/push/key')).body.publicKey; ok(k2 === r.body.publicKey, 'and keeps the same keys');
+r = await call('POST', '/api/push/subscribe', { endpoint: 'https://evil.example/hook' }); ok(r.status === 400, 'only real push services are accepted');
+r = await call('POST', '/api/push/subscribe', { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', device: 'Pixel' }); ok(r.status === 200, 'a phone can turn notifications on');
+r = await call('POST', '/api/push/test'); ok(r.status === 200 && r.body.devices === 1 && /^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=/.test(sent.at(-1).auth), 'a test notification goes out, signed');
+r = await call('GET', '/api/push/inbox'); ok(r.body.items.length === 1 && /Notifications are on/.test(r.body.items[0].body), 'the phone fetches what the notification says');
+r = await call('GET', '/api/push/inbox'); ok(r.body.items.length === 0, 'and only once');
+r = await call('POST', '/api/notify/me', { text: 'Leave for the airport' }); ok(r.status === 200 && r.body.via === 'push', '"notify me" uses the free notification first');
+r = await call('POST', '/api/notify/me', { text: 'Call mom', at: new Date(Date.now() - 3600e3).toISOString() }); ok(r.status === 400, 'a time in the past is refused');
+const uid = sqlite.prepare(`SELECT id FROM users LIMIT 1`).get().id;
+sqlite.prepare(`INSERT INTO reminders(id,user_id,text,due_at) VALUES('rm1',?,'Pay rent',?)`).run(uid, new Date(Date.now() - 60e3).toISOString());
+const { runJobs } = await import('../src/index.js'); await runJobs(env);
+ok(sqlite.prepare(`SELECT notified FROM reminders WHERE id='rm1'`).get().notified === 1 && sqlite.prepare(`SELECT count(*) n FROM notif_inbox WHERE body='Pay rent'`).get().n === 1, 'a due reminder reaches the phone');
+await runJobs(env); ok(sqlite.prepare(`SELECT count(*) n FROM notif_inbox WHERE body='Pay rent'`).get().n === 1, 'and only once');
+sqlite.prepare(`UPDATE push_subs SET endpoint='https://fcm.googleapis.com/fcm/send/gone'`).run(); sqlite.prepare(`UPDATE users SET email='me@example.com' WHERE id=?`).run(uid);
+r = await call('POST', '/api/notify/me', { text: 'Water the plants' }, { ...env, RESEND_API_KEY: 're_test' }); ok(r.body.via === 'email' && !sqlite.prepare(`SELECT 1 FROM push_subs`).get(), 'a dead device is removed and email is used instead');
+r = await call('POST', '/api/sms/start', { phone: '6025550134' }); ok(r.status === 503 && /Notifications are free/.test(r.body.error), 'without a text provider: a clear message, nothing sent');

@@ -84,8 +84,14 @@ export async function limited(env, key, max, windowMs) {
 }
 
 export async function sendMail(env, to, subject, text) {
-  // Resend's HTTP API (works from Workers). Set RESEND_API_KEY and MAIL_FROM.
+  // 1) Cloudflare Email Service (the EMAIL binding): free to verified addresses, 3,000 a month included on Workers Paid.
+  // 2) Resend: free for 3,000 a month (100 a day). Set RESEND_API_KEY.
+  const from = env.MAIL_FROM || 'Orion <hello@orionaiassistant.com>';
+  if (env.EMAIL?.send) {
+    try { const m = from.match(/^(.*?)\s*<([^>]+)>$/); await env.EMAIL.send({ to, from: m ? { name: m[1] || 'Orion', email: m[2] } : from, subject, text }); return true; }
+    catch (e) { console.warn('cloudflare email', e.code || e.message); }
+  }
   if (!env.RESEND_API_KEY) { console.warn('Email not configured:', subject); return false; }
-  const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from: env.MAIL_FROM || 'Orion <no-reply@orionaiassistant.com>', to: [to], subject, text }) });
+  const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from, to: [to], subject, text }) });
   if (!r.ok) console.error('email', r.status, (await r.text()).slice(0, 200)); return r.ok;
 }

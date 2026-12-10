@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
-const sqlite = new DatabaseSync(':memory:'); for (const f of ['0001_init.sql', '0002_memory.sql', '0003_connected_intelligence.sql', '0004_billing.sql', '0005_orion_plus.sql', '0006_streaks.sql', '0007_voice_email_hooks.sql']) sqlite.exec(fs.readFileSync(ROOT + '/migrations/' + f, 'utf8'));
+const sqlite = new DatabaseSync(':memory:'); for (const f of ['0001_init.sql', '0002_memory.sql', '0003_connected_intelligence.sql', '0004_billing.sql', '0005_orion_plus.sql', '0006_streaks.sql', '0007_voice_email_hooks.sql', '0008_streak_shields.sql', '0009_streak_comeback_nudges.sql', '0010_founders.sql', '0011_notifications.sql']) sqlite.exec(fs.readFileSync(ROOT + '/migrations/' + f, 'utf8'));
 const norm = v => v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v;
 const DB = { prepare(sql) { const st = sqlite.prepare(sql); let ps = []; const o = { bind(...p) { ps = p.map(norm); return o; }, async all() { return { results: st.all(...ps) }; }, async first() { return st.get(...ps) ?? null; }, async run() { const r = st.run(...ps); return { meta: { changes: Number(r.changes) } }; } }; return o; } };
 globalThis.caches = { default: { match: async () => null, put: async () => {} } };
@@ -51,6 +51,6 @@ r = await A('GET', '/api/streaks'); ok(r.body.streaks.find(s => s.id === k1).kin
 r = await C('GET', '/api/streaks/leaderboard?category=reading&kind=pages5'); ok(r.body.kind === 'pages5' && r.body.board.length === 1 && r.body.board[0].username === 'maya', 'each streak type has its own leaderboard');
 { const keep = env.AI; let seen = null; env.AI = { run: async (model, inp) => { seen = { model, inp }; return new Response(new Uint8Array([73, 68, 51])); } };
   const res = await worker.fetch(new Request('https://orion.test/api/voice', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Orion': '1', cookie: jar.a }, body: JSON.stringify({ text: "Hi, I'm Orion.", voice: 'calm' }) }), env, { waitUntil() {} });
-  ok(res.status === 200 && res.headers.get('content-type') === 'audio/mpeg' && seen.inp.speaker === 'orion' && seen.model === '@cf/deepgram/aura-2-en', 'voices speak through Workers AI with the chosen voice');
+  ok(res.status === 200 && res.headers.get('content-type') === 'audio/mpeg' && seen.inp.voice_id === 'Ashley' && seen.model === 'inworld/tts-2', 'voices speak through Workers AI with the chosen voice');
   const r2 = await A('POST', '/api/voice', { text: '', voice: 'warm' }); ok(r2.status === 400, 'empty speech is refused');
   env.AI = keep; }

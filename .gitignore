@@ -1,4 +1,5 @@
 node_modules/
 .wrangler/
+.secrets-set
 .dev.vars
-*.zip
+*.bak

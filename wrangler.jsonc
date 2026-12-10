@@ -21,19 +21,24 @@
   // "vectorize": [{ "binding": "VECTORIZE", "index_name": "orion-memory" }],
   // file uploads for the library:   npx wrangler r2 bucket create orion-files
   // "r2_buckets": [{ "binding": "FILES", "bucket_name": "orion-files" }],
+  // OPTIONAL: Cloudflare Email Service (send email straight from Orion). Turn it on for orionaiassistant.com in the
+  // Cloudflare dashboard (Email > Email Service), then remove the // below. Until then Orion uses Resend if RESEND_API_KEY is set.
+  // "send_email": [{ "name": "EMAIL" }],
   // background engine: queued tasks, retries, cleanup
   "triggers": { "crons": ["*/5 * * * *"] },
   "vars": {
     "APP_URL": "https://orion.appclaudebuilding.workers.dev",
     "ADMIN_IDLE_MINUTES": "30",
     "ADMIN_SESSION_HOURS": "12",
-    "ELEVENLABS_MODEL": "eleven_flash_v2_5",
-    "MAIL_FROM": "Orion <no-reply@orionaiassistant.com>"
+    "ELEVENLABS_MODEL": "eleven_v4_turbo",
+    "MAIL_FROM": "Orion <hello@orionaiassistant.com>",
+    "SUPPORT_EMAIL": "hello@orionaiassistant.com"
   },
   "observability": { "enabled": true }
   // Secrets (never in this file): npx wrangler secret put NAME
   //   SESSION_SALT (required)   ENCRYPTION_KEY (64 hex characters; needed for Google)
   //   ANTHROPIC_API_KEY / OPENAI_API_KEY (optional: only used when a person picks Claude or ChatGPT)
   //   AI_GATEWAY_ID + CF_ACCOUNT_ID (optional: route model calls through Cloudflare AI Gateway for logs and limits)
-  //   ELEVENLABS_API_KEY  BRAVE_API_KEY  RESEND_API_KEY  STRIPE_SECRET_KEY  GOOGLE_CLIENT_ID  GOOGLE_CLIENT_SECRET
+  //   ELEVENLABS_API_KEY (+ ELEVEN_VOICE_BRIGHT/WARM/SMOOTH/CALM)  BRAVE_API_KEY  RESEND_API_KEY  GOOGLE_CLIENT_ID  GOOGLE_CLIENT_SECRET
+  //   STRIPE_SECRET_KEY + STRIPE_WEBHOOK_SECRET + STRIPE_PRICE_ID (payments)   TELNYX_API_KEY + TELNYX_FROM (optional texts)
 }

@@ -1,58 +1,114 @@
-// Orion Voice. Orion owns the layer: voice identity, mode personality and delivery, and which engine speaks.
-// Engines are swappable:
-//   premium: ElevenLabs (streaming, most expressive)   needs ELEVENLABS_API_KEY + a voice ID per Orion voice
-//   default: Deepgram Aura-2 on Cloudflare Workers AI   no extra account; works the moment the Worker is deployed
-//   last resort: the device's own voice (handled in the app)
+// Orion Voice. Orion owns the layer: voice identity, mode personality, tone, and which engine speaks.
+// Engines, best first. Each one falls back to the next if it isn't set up or doesn't answer:
+//   1. ElevenLabs Eleven v4 Turbo   most natural (top of the public speech leaderboards); needs ELEVENLABS_API_KEY + a voice ID per Orion voice
+//   2. Inworld TTS-2 on Workers AI  expressive, steerable with natural-language cues; runs on Cloudflare, no extra account
+//   3. Deepgram Aura-2 on Workers AI fast and reliable; always there when the Worker is deployed
+//   4. the device's own voice       handled in the app, last resort
+// Tone: every sentence is spoken with the mode's personality plus the feeling of what is being said
+// (excited for good news, gentle for hard news, serious for warnings).
 import { json, bad, str, id, all, first, run, limited } from './lib.js';
 
-/* Orion's four voices. Same names everywhere; the engine behind each can change without the app noticing. */
+/* Orion's four voices. Same names everywhere; the engine behind each can change without the app noticing.
+   Inworld voice names can be changed with INWORLD_VOICE_BRIGHT etc. */
 export const VOICES = {
-  bright: { label: 'Bright', gender: 'female', aura: 'thalia', eleven: 'ELEVEN_VOICE_BRIGHT' },
-  warm:   { label: 'Warm',   gender: 'female', aura: 'helena', eleven: 'ELEVEN_VOICE_WARM' },
-  smooth: { label: 'Smooth', gender: 'male',   aura: 'arcas',  eleven: 'ELEVEN_VOICE_SMOOTH' },
-  calm:   { label: 'Calm',   gender: 'male',   aura: 'orion',  eleven: 'ELEVEN_VOICE_CALM' }
+  /* Orion has one voice, like Siri: chosen for the highest quality and tuned per mode and tone.
+     Change the engine voice with ORION_VOICE (Inworld name) or ELEVEN_VOICE_ORION (ElevenLabs voice ID). */
+  orion:  { label: 'Orion',  gender: 'female', aura: 'thalia', inworld: 'Ashley',  eleven: 'ELEVEN_VOICE_ORION' },
+  bright: { label: 'Bright', gender: 'female', aura: 'thalia', inworld: 'Ashley',  eleven: 'ELEVEN_VOICE_BRIGHT' },
+  warm:   { label: 'Warm',   gender: 'female', aura: 'helena', inworld: 'Olivia',  eleven: 'ELEVEN_VOICE_WARM' },
+  smooth: { label: 'Smooth', gender: 'male',   aura: 'arcas',  inworld: 'Dennis',  eleven: 'ELEVEN_VOICE_SMOOTH' },
+  calm:   { label: 'Calm',   gender: 'male',   aura: 'orion',  inworld: 'Edward',  eleven: 'ELEVEN_VOICE_CALM' }
 };
 export const TTS_MODEL = '@cf/deepgram/aura-2-en';
+export const INWORLD_MODEL = 'inworld/tts-2';
 
-/* Each mode keeps the same voice but changes its delivery. ElevenLabs reads these settings directly;
-   for Aura-2 the personality comes through the words themselves (see MODE_GUIDE in ai.js). */
+/* Each mode keeps the same voice but changes its delivery. */
 export const DELIVERY = {
-  standard: { speed: 1.0, stability: 0.5, style: 0.25 },
-  polaris:  { speed: 1.04, stability: 0.62, style: 0.18 }, // precise, composed
-  nova:     { speed: 1.08, stability: 0.38, style: 0.55 }, // energetic, inventive
-  atlas:    { speed: 0.96, stability: 0.66, style: 0.2 },  // thoughtful, grounded
-  aura:     { speed: 1.06, stability: 0.35, style: 0.65 }  // uplifting, warm, high energy
+  standard: { speed: 1.0, stability: 0.5, style: 0.25, cue: 'friendly and natural' },
+  polaris:  { speed: 1.04, stability: 0.62, style: 0.18, cue: 'calm, clear and confident' },
+  nova:     { speed: 1.08, stability: 0.38, style: 0.55, cue: 'energetic and inventive' },
+  atlas:    { speed: 0.96, stability: 0.66, style: 0.2, cue: 'thoughtful and grounded' },
+  aura:     { speed: 1.06, stability: 0.35, style: 0.65, cue: 'warm and encouraging' }
 };
+const TONES = { excited: 'excited', empathetic: 'gentle and caring', serious: 'serious and clear', curious: 'curious', neutral: '' };
+const ELEVEN_TAG = { excited: '[excited]', empathetic: '[softly]', serious: '[seriously]', curious: '[curious]', neutral: '' };
 
-const elevenId = (env, v) => env[VOICES[v].eleven] || null;
-export function engines(env) { return { eleven: !!env.ELEVENLABS_API_KEY && Object.keys(VOICES).some(v => elevenId(env, v)), aura: !!env.AI }; }
+/* speech-ready text: no markdown, links read as a pointer to the chat, list numbers spoken naturally */
+export const speakable = t => String(t || '').replace(/https?:\/\/\S+/g, 'the link in your chat').replace(/[*_#`>|~]/g, '').replace(/\s*\n+\s*/g, '. ').replace(/\s{2,}/g, ' ').trim();
 
-/* speak: returns a streaming Response of MP3 audio, plus which engine was used */
-export async function speak(env, { text, voice, mode, engine }) {
-  const v = VOICES[voice] ? voice : 'bright', d = DELIVERY[mode] || DELIVERY.standard, t0 = Date.now();
-  const want = engine || (engines(env).eleven && elevenId(env, v) ? 'eleven' : 'aura');
-  if (want === 'eleven') {
-    const vid = elevenId(env, v); if (!env.ELEVENLABS_API_KEY || !vid) bad('ElevenLabs is not set up for this voice.', 503);
-    const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(vid)}/stream?output_format=mp3_44100_64&optimize_streaming_latency=3`, {
-      method: 'POST', headers: { 'xi-api-key': env.ELEVENLABS_API_KEY, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
-      body: JSON.stringify({ text, model_id: env.ELEVENLABS_MODEL || 'eleven_flash_v2_5', voice_settings: { stability: d.stability, similarity_boost: 0.8, style: d.style, speed: d.speed, use_speaker_boost: true } })
-    });
-    if (!r.ok) { if (engine) bad('ElevenLabs did not respond (' + r.status + ').', 502); return speak(env, { text, voice: v, mode, engine: 'aura' }); }
-    return { res: r, engine: 'eleven', firstByteMs: Date.now() - t0 };
+/* with only an ElevenLabs key, Orion uses a well-known premade ElevenLabs voice; set ELEVEN_VOICE_ORION to pick another */
+const ELEVEN_DEFAULT = { orion: '21m00Tcm4TlvDq8ikWAM' };
+const elevenId = (env, v) => env[VOICES[v].eleven] || (env.ELEVENLABS_API_KEY ? ELEVEN_DEFAULT[v] || null : null);
+/* day one, no setup: look through the voices on the ElevenLabs account once and pick a warm, natural conversational one */
+const ELEVEN_PREFER = ['Jessica', 'Sarah', 'Alice', 'Matilda', 'Laura', 'Rachel'];
+async function elevenPick(env, v) {
+  if (env[VOICES[v].eleven]) return env[VOICES[v].eleven];
+  if (!env.ELEVENLABS_API_KEY) return null;
+  if (env.DB) { try { const row = await env.DB.prepare(`SELECT value FROM site_content WHERE key='eleven_voice'`).first(); if (row?.value) return JSON.parse(row.value).id; } catch { } }
+  try {
+    const r = await fetch('https://api.elevenlabs.io/v1/voices', { headers: { 'xi-api-key': env.ELEVENLABS_API_KEY }, signal: AbortSignal.timeout(6000) });
+    const j = r.ok ? await r.json() : null, list = Array.isArray(j?.voices) ? j.voices : [];
+    const byName = n => list.find(x => String(x.name || '').split(/\s|-/)[0] === n);
+    const pick = ELEVEN_PREFER.map(byName).find(Boolean) || list.find(x => x.category === 'premade' && /female/i.test(x.labels?.gender || '')) || list.find(x => x.category === 'premade');
+    if (pick?.voice_id) { if (env.DB) await env.DB.prepare(`INSERT INTO site_content(key,value) VALUES('eleven_voice',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`).bind(JSON.stringify({ id: pick.voice_id, name: pick.name })).run().catch(() => { }); return pick.voice_id; }
+  } catch { }
+  return ELEVEN_DEFAULT[v] || null;
+}
+export function engines(env) { return { eleven: !!env.ELEVENLABS_API_KEY && Object.keys(VOICES).some(v => elevenId(env, v)), inworld: !!env.AI && env.INWORLD_OFF !== '1', aura: !!env.AI }; }
+const order = (env, v, engine) => engine ? [engine] : [...(engines(env).eleven && elevenId(env, v) ? ['eleven'] : []), ...(engines(env).inworld ? ['inworld'] : []), 'aura'];
+
+/* audio from Workers AI can come back as a Response, a stream, bytes, base64, or a link to the file */
+async function toAudio(out) {
+  if (out instanceof Response) return out.ok ? out : null;
+  if (out instanceof ReadableStream || out instanceof ArrayBuffer || ArrayBuffer.isView(out)) return new Response(out);
+  const a = out?.audio ?? out?.result?.audio;
+  if (typeof a === 'string') {
+    if (/^https:\/\//.test(a)) { const r = await fetch(a); return r.ok ? r : null; }
+    const bin = Uint8Array.from(atob(a), c => c.charCodeAt(0)); return new Response(bin);
   }
-  if (!env.AI) bad('Voice is not set up on this server yet.', 503);
-  const out = await env.AI.run(TTS_MODEL, { text, speaker: VOICES[v].aura, encoding: 'mp3' }, { returnRawResponse: true });
-  const res = out instanceof Response ? out : new Response(out);
-  return { res, engine: 'aura', firstByteMs: Date.now() - t0 };
+  return null;
+}
+
+/* speak: returns a Response of MP3 audio, plus which engine was used */
+export async function speak(env, { text, voice, mode, tone = 'neutral', engine }) {
+  const v = 'orion',   // one voice for everyone; older saved choices are ignored
+    d = DELIVERY[mode] || DELIVERY.standard, t0 = Date.now(), say = speakable(text);
+  const T = TONES[tone] !== undefined ? tone : 'neutral';
+  for (const e of order(env, v, engine)) {
+    try {
+      if (e === 'eleven') {
+        const vid = await elevenPick(env, v); if (!env.ELEVENLABS_API_KEY || !vid) throw new Error('not set up');
+        const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(vid)}/stream?output_format=mp3_44100_128`, {
+          method: 'POST', signal: AbortSignal.timeout(15000), headers: { 'xi-api-key': env.ELEVENLABS_API_KEY, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+          body: JSON.stringify({ text: `${ELEVEN_TAG[T] ? ELEVEN_TAG[T] + ' ' : ''}${say}`, model_id: env.ELEVENLABS_MODEL || 'eleven_v4_turbo', voice_settings: { stability: d.stability, similarity_boost: 0.8, speed: d.speed, use_speaker_boost: true } })
+        });
+        if (!r.ok) throw new Error('eleven ' + r.status);
+        return { res: r, engine: 'eleven', firstByteMs: Date.now() - t0 };
+      }
+      if (e === 'inworld') {
+        const cue = [d.cue, TONES[T]].filter(Boolean).join(', ');
+        const out = await env.AI.run(INWORLD_MODEL, { text: `[speak ${cue}] ${say}`, voice_id: env.ORION_VOICE || VOICES[v].inworld, output_format: 'mp3', temperature: 0.9, timestamp_type: 'none' },
+          env.AI_GATEWAY ? { gateway: { id: env.AI_GATEWAY } } : undefined);
+        const res = await toAudio(out); if (!res) throw new Error('inworld: no audio');
+        return { res, engine: 'inworld', firstByteMs: Date.now() - t0 };
+      }
+      if (!env.AI) throw new Error('no AI binding');
+      const out = await env.AI.run(TTS_MODEL, { text: say, speaker: VOICES[v].aura, encoding: 'mp3' }, { returnRawResponse: true });
+      const res = await toAudio(out); if (!res) throw new Error('aura: no audio');
+      return { res, engine: 'aura', firstByteMs: Date.now() - t0 };
+    } catch (err) { if (engine) bad(`The ${engine} voice engine did not respond.`, 502); }
+  }
+  bad('Voice is not set up on this server yet.', 503);
 }
 
 export async function voiceApi(env, req, p, m, body, u) {
-  if (p === '/api/voice/info' && m === 'GET') return json({ voices: Object.entries(VOICES).map(([id, v]) => ({ id, label: v.label, gender: v.gender })), engines: engines(env) });
+  if (p === '/api/voice/info' && m === 'GET') return json({ voice: 'orion', voices: [{ id: 'orion', label: 'Orion' }], engines: engines(env) });
   if (p !== '/api/voice' || m !== 'POST') return null;
   const text = str(body.text, 900).trim(); if (!text) bad('Nothing to say.');
   if (await limited(env, 'voice:' + u.id, 150, 3600e3)) bad('That is a lot of talking for one hour. Try again soon.', 429);
   const mode = DELIVERY[body.mode] ? body.mode : 'standard';
-  const { res, engine } = await speak(env, { text, voice: body.voice, mode });
+  const tone = ['excited', 'empathetic', 'serious', 'curious', 'neutral'].includes(body.tone) ? body.tone : 'neutral';
+  const { res, engine } = await speak(env, { text, voice: body.voice, mode, tone });
   return new Response(res.body, { headers: { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'private, max-age=600', 'X-Orion-Voice-Engine': engine } });
 }
 
@@ -62,10 +118,10 @@ export async function voiceLabApi(env, p, m, body, admin) {
   if (p === '/voicelab' && m === 'GET') {
     const rows = await all(env.DB, `SELECT provider,voice,mode,count(*) n,round(avg(first_byte_ms)) fb,round(avg(total_ms)) total,round(avg(naturalness),1) naturalness,round(avg(clarity),1) clarity,round(avg(expressive),1) expressive,round(avg(pronunciation),1) pronunciation FROM voice_lab GROUP BY provider,voice,mode ORDER BY provider,voice,mode`);
     return json({ engines: engines(env), voices: Object.keys(VOICES), modes: Object.keys(DELIVERY), results: rows,
-      cost: { aura: 'Workers AI Aura-2: billed per character by Cloudflare (see Workers AI pricing)', eleven: 'ElevenLabs: billed per character by your plan' } });
+      cost: { aura: 'Workers AI Aura-2: billed per character by Cloudflare', inworld: 'Inworld TTS-2 on Workers AI: billed per character by Cloudflare', eleven: 'ElevenLabs: billed per character by your plan' } });
   }
   if (p === '/voicelab/run' && m === 'POST') {
-    const script = str(body.text, 600).trim() || bad('Add a script.'), engine = body.engine === 'eleven' ? 'eleven' : 'aura', voice = VOICES[body.voice] ? body.voice : 'bright', mode = DELIVERY[body.mode] ? body.mode : 'standard';
+    const script = str(body.text, 600).trim() || bad('Add a script.'), engine = ['eleven', 'inworld', 'aura'].includes(body.engine) ? body.engine : 'aura', voice = VOICES[body.voice] ? body.voice : 'bright', mode = DELIVERY[body.mode] ? body.mode : 'standard';
     const t0 = Date.now(), { res, firstByteMs } = await speak(env, { text: script, voice, mode, engine });
     const buf = await res.arrayBuffer(), total = Date.now() - t0;
     const lid = id('vl_'); await run(env.DB, `INSERT INTO voice_lab(id,provider,voice,mode,script,first_byte_ms,total_ms,bytes,admin_id) VALUES(?,?,?,?,?,?,?,?,?)`, lid, engine, voice, mode, script, firstByteMs, total, buf.byteLength, admin.id);
@@ -78,4 +134,16 @@ export async function voiceLabApi(env, p, m, body, admin) {
     return json({ ok: true });
   }
   return null;
+}
+
+/* speech to text for browsers without built-in recognition: Whisper on Workers AI */
+export const STT_MODEL = '@cf/openai/whisper-large-v3-turbo';
+export async function listen(env, req, u) {
+  if (!env.AI) bad('Voice is not set up on this server yet.', 503);
+  if (await limited(env, 'listen:' + u.id, 200, 3600e3)) bad('That is a lot of talking for one hour. Try again soon.', 429);
+  const buf = new Uint8Array(await req.arrayBuffer());
+  if (!buf.length) bad('No audio received.'); if (buf.length > 4 * 1024 * 1024) bad('That recording is too long. Keep it under a minute.', 413);
+  let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  const out = await env.AI.run(STT_MODEL, { audio: btoa(bin) });
+  return json({ text: String(out?.text || '').trim() });
 }

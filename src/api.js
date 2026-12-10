@@ -5,7 +5,10 @@ import { chat, SYSTEM, modeGuide } from './ai.js';
 import { aiApi, route as aiRoute, aiPrefs } from './providers.js';
 import { billingApi, hasPlus } from './billing.js';
 import { streakApi } from './streaks.js';
-import { voiceApi } from './voice.js';
+import { founderApi, founderOf, badgesFor } from './founders.js';
+import { teamApi } from './team.js';
+import { notifyApi } from './notify.js';
+import { voiceApi, listen } from './voice.js';
 import { emailApi, hooksApi } from './mailer.js';
 import { memoryApi, recall, notesBlock, findWorkflow, learnFromMission, prefsOf, learningOn } from './memory.js';
 
@@ -20,7 +23,10 @@ export async function session(req, env, create = true) {
   }
   if (!create) return { user: null };
   if (await limited(env, 'newuser:' + await ipHash(clientIp(req), env.SESSION_SALT), 20, 3600e3)) bad('Too many new sessions from here. Try again later.', 429);
-  const uid = id('u_'), t = token(); await run(env.DB, `INSERT INTO users(id,last_active_at) VALUES(?,?)`, uid, now());
+  const uid = id('u_'), t = token();
+  /* where this visitor came from (ad campaign tags), kept so the admin can see which ads bring people in */
+  let src = null; try { const raw = req.headers.get('x-orion-src'); if (raw) { const o = JSON.parse(decodeURIComponent(raw).slice(0, 800)), keep = {}; for (const k of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'ref', 'landed']) if (typeof o[k] === 'string') keep[k] = o[k].slice(0, 80); if (Object.keys(keep).length) src = keep; } } catch { }
+  await run(env.DB, `INSERT INTO users(id,last_active_at,prefs) VALUES(?,?,?)`, uid, now(), JSON.stringify(src ? { src } : {}));
   await run(env.DB, `INSERT INTO agents(id,user_id,name) VALUES(?,?,'Orion')`, id('a_'), uid);
   await run(env.DB, `INSERT INTO user_sessions(token_hash,user_id,expires_at) VALUES(?,?,?)`, await sha256(t), uid, addMs(YEAR * 1000));
   return { user: { id: uid, email: null, prefs: '{}' }, setCookie: setCookie(SID, t, YEAR) };
@@ -30,6 +36,7 @@ export async function userApi(req, env, url, ctx) {
   const p = url.pathname, m = req.method;
   if (m !== 'GET' && m !== 'HEAD' && req.headers.get('X-Orion') !== '1') bad('Forbidden', 403);   // CSRF guard: the app always sends this header
   const s = await session(req, env, true), u = s.user, uid = u.id;
+  if (p === '/api/voice/listen' && m === 'POST') return listen(env, req, u);
   const body = m === 'GET' ? {} : await req.json().catch(() => ({}));
   const out = await route();
   if (s.setCookie) out.headers.append('Set-Cookie', s.setCookie);
@@ -40,7 +47,8 @@ export async function userApi(req, env, url, ctx) {
     if (p === '/api/me' && m === 'GET') {
       const agents = await all(env.DB, `SELECT id,name,is_second,mode,status FROM agents WHERE user_id=? ORDER BY is_second`, uid);
       const sub = await first(env.DB, `SELECT status FROM subscriptions WHERE user_id=? AND status='active' LIMIT 1`, uid);
-      return json({ id: uid, email: u.email, signedIn: !!u.email, agents, secondAgent: !!sub, prefs: parseJSON(u.prefs, {}), ai: !!env.AI || !!(await first(env.DB, `SELECT default_model FROM ai_config WHERE id=1`))?.default_model, aiMode: aiPrefs(u).mode });
+      const fo = await founderOf(env, uid), bd = await badgesFor(env, [uid]);
+      return json({ id: uid, email: u.email, signedIn: !!u.email, agents, secondAgent: !!sub, founder: fo, badges: bd[uid] || [], prefs: parseJSON(u.prefs, {}), ai: !!env.AI || !!(await first(env.DB, `SELECT default_model FROM ai_config WHERE id=1`))?.default_model, aiMode: aiPrefs(u).mode });
     }
     if (p === '/api/signin' && m === 'POST') {                     // optional: lets the same Orion follow you to another device
       const email = str(body.email, 160).toLowerCase(); if (!emailOk(email)) bad("That email doesn't look right.");
@@ -69,7 +77,7 @@ export async function userApi(req, env, url, ctx) {
       const agent = agents.find(a => a.id === body.agentId) || agents[0], second = agents.find(a => a.is_second && a.id !== agent?.id);
       if (agent?.is_second && (agent.status === 'locked' || !(await hasPlus(env, uid)))) bad('Your second Orion is locked until Orion Plus is active again. Everything it knows is kept.', 402);
       const notes = await recall(env, uid, text, { agentId: agent?.id }), noteText = notesBlock(notes);
-      const mode = ['polaris', 'nova', 'atlas', 'aura'].includes(body.mode) ? body.mode : (prefs.mode || prefs.modeDefault || 'polaris');
+      const mode = ['orion', 'polaris', 'nova', 'atlas', 'aura'].includes(body.mode) ? body.mode : (prefs.mode || prefs.modeDefault || 'orion');
       const system = SYSTEM + modeGuide(mode) + `\nYou are "${agent?.name || 'Orion'}"${agent?.role ? `, the person's ${agent.role} assistant` : ''}.` + (agent?.instructions ? `\nThe person's instructions for you: ${agent.instructions}` : '') + (learningOn(u) ? '\nIf the person shares a lasting preference or fact, save it with memory.save.' : '\nThe person turned learning off: do not save new memories.');
       const tools = (await availableTools(env, uid)).filter(t => learningOn(u) || t.name !== 'memory.save');
       const rt = await aiRoute(env, u, { tools: tools.length > 0, text });   // outside providers only if the person connected and allowed them
@@ -126,6 +134,9 @@ export async function userApi(req, env, url, ctx) {
     { const ar = await aiApi(env, req, p, m, body, u); if (ar) return ar; }
     { const mr = await memoryApi(env, req, p, m, body, u); if (mr) return mr; }
     { const sr = await streakApi(env, req, p, m, body, u); if (sr) return sr; }
+    { const fr = await founderApi(env, req, p, m, body, u); if (fr) return fr; }
+    { const tr = await teamApi(env, req, p, m, body, u); if (tr) return tr; }
+    { const nr = await notifyApi(env, req, p, m, body, u); if (nr) return nr; }
     { const vr = await voiceApi(env, req, p, m, body, u); if (vr) return vr; }
     { const er = await emailApi(env, req, p, m, body, u); if (er) return er; }
     { const hr = await hooksApi(env, req, p, m, body, u); if (hr) return hr; }
@@ -214,8 +225,8 @@ export async function userApi(req, env, url, ctx) {
     if (p === '/api/agents' && m === 'POST') {
       if (!(await hasPlus(env, uid))) bad('A second Orion comes with Orion Plus ($9.99/month).', 402);
       if (await first(env.DB, `SELECT 1 FROM agents WHERE user_id=? AND is_second=1 AND status<>'disabled'`, uid)) bad('You already have a second Orion.', 409);
-      const aid = id('a_'); await run(env.DB, `INSERT INTO agents(id,user_id,name,is_second,role,instructions) VALUES(?,?,?,1,?,?)`, aid, uid, str(body.name, 40) || 'Lyra', str(body.role, 60) || 'Work', str(body.instructions, 2000) || null);
-      await log(env, uid, 'agent_created', { name: str(body.name, 40) || 'Lyra' }); return json({ id: aid }, 201);
+      const aid = id('a_'); await run(env.DB, `INSERT INTO agents(id,user_id,name,is_second,role,instructions) VALUES(?,?,?,1,?,?)`, aid, uid, str(body.name, 40) || 'Orion 2', str(body.role, 60) || 'Work', str(body.instructions, 2000) || null);
+      await log(env, uid, 'agent_created', { name: str(body.name, 40) || 'Orion 2' }); return json({ id: aid }, 201);
     }
     mt = p.match(/^\/api\/agents\/([\w-]+)$/);
     if (mt && m === 'PATCH') {

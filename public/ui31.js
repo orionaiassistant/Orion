@@ -10,7 +10,7 @@ const SCAT=[['fitness','Fitness','target','255 140 100','Move for 20 minutes'],[
  ['health','Health','heart','240 110 140','Drink 8 glasses of water'],['money','Money','chart','60 200 130','No-spend day'],['creative','Creativity','spark','250 190 90','Make something for 15 minutes'],['gratitude','Gratitude','sun','255 205 120','Write one thing I\'m grateful for']];
 const scat=id=>SCAT.find(c=>c[0]===id)||SCAT[0];
 /* the stages your constellation grows through */
-const STAGES=[[1,'Spark'],[3,'Signal'],[7,'Node'],[14,'Network'],[30,'Cluster'],[60,'Grid'],[100,'Supercore'],[365,'North Star']];
+const STAGES=[[1,'Sparky'],[3,'Signal'],[7,'Node'],[14,'Network'],[30,'Cluster'],[60,'Grid'],[100,'Supercore'],[365,'North Star']];
 const stageOf=n=>{let s=['Not started',0],nx=STAGES[0];for(let i=0;i<STAGES.length;i++){if(n>=STAGES[i][0]){s=[STAGES[i][1],i+1];nx=STAGES[i+1]||null}}return{name:s[0],lvl:s[1],next:nx}};
 const localDay=(t=Date.now())=>{const d=new Date(t);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
 const dnum=d=>Math.round(Date.parse(d+'T00:00:00Z')/864e5);
@@ -43,7 +43,7 @@ function streaksPage(){const D=stData();if(ONLINE()&&!D){stLoad();return `<div c
  const list=D.streaks||[],best=list.slice().sort((a,b)=>b.count-a.count)[0],B=stBoard()||{board:[]};
  const feat=best?(()=>{const st=stageOf(best.count),c=scat(best.category),nx=st.next,prev=STAGES[st.lvl-1]?.[0]||0,pct=nx?Math.round((best.count-prev)/(nx[0]-prev)*100):100;
   return `<div class="stfeat" style="--c:${c[3]}">${constellation(best.count,best.category,180)}<div><span class="stk">${ic(c[2],13)} ${esc(best.title)}</span><div class="stbig"><b>${best.count}</b><span>day${best.count===1?'':'s'}</span></div><p class="stst">${st.name}${nx?` · <span>${nx[0]-best.count} more to ${nx[1]}</span>`:' · the highest stage'}</p>${nx?`<div class="stbar"><i style="width:${pct}%"></i></div>`:''}<p class="small">Best ever: ${best.best||best.count} days. Each day adds a node to your network.</p></div></div>`})()
-  :`<div class="stfeat empty">${constellation(0,STK.pick,150)}<div><h3>Your first node is one check-in away.</h3><p class="small">Pick a category below, check in today, and watch your network grow: Spark, Signal, Node, Network, Cluster, Grid, Supercore, and the North Star at 365 days.</p></div></div>`;
+  :`<div class="stfeat empty">${constellation(0,STK.pick,150)}<div><h3>Sparky is one check-in away.</h3><p class="small">Pick a category below, check in today, and watch your network grow: Sparky, Signal, Node, Network, Cluster, Grid, Supercore, and the North Star at 365 days.</p></div></div>`;
  const prof=`<div class="stprof">${D.username?`<span class="stme">${ic('users',14)} @${esc(D.username)}</span>`:''}<form data-form="stname" class="stname"><span>@</span><input name="u" maxlength="20" placeholder="${D.username?'Change username':'Choose a username'}" aria-label="Username" autocomplete="off"><button class="btn sm ghost">${D.username?'Update':'Save'}</button></form>
   ${ONLINE()?`<label class="sttog"><input type="checkbox" data-a="stboard" ${D.onBoard?'checked':''}> Show me on the leaderboard</label>`:''}</div>`;
  const inv=(D.invites||[]).map(s=>{const c=scat(s.category);return `<div class="stinv" style="--c:${c[3]}">${ic(c[2],16)}<div><b>@${esc(s.from||'friend')} invited you</b><span>${esc(s.title)} · ${c[1]}</span></div><button class="btn sm" data-a="stacc" data-id="${s.id}">Join</button><button class="btn sm ghost" data-a="stdec" data-id="${s.id}">No thanks</button></div>`}).join('');
@@ -83,8 +83,8 @@ document.addEventListener('submit',async e=>{const f=e.target,k=f.dataset&&f.dat
   if(ONLINE()){try{await API('/api/streaks/profile',{method:'PUT',body:{username:u}});STK.data=null;stLoad();toast('Username saved')}catch(er){toast(er.message)}}else{XS().username=u;save();toast('Username saved on this device');rerender()}return}
  if(k==='stinv'){const u=f.querySelector('input').value.trim();if(!u)return;try{await API(`/api/streaks/${f.dataset.id}/invite`,{method:'POST',body:{username:u}});toast(`Invite sent to @${u.replace(/^@/,'')}`);STK.data=null;stLoad()}catch(er){toast(er.message)}return}
  const title=f.t.value.trim()||scat(STK.pick)[4],friends=(f.f&&f.f.value||'').split(/[\s,]+/).map(x=>x.replace(/^@/,'')).filter(Boolean);
- if(ONLINE()){try{const r=await API('/api/streaks',{method:'POST',body:{category:STK.pick,title,invite:friends,kind:STK._kind||undefined}});STK.data=null;await stLoad();toast(r.missing&&r.missing.length?`Started. No one is called ${r.missing.map(x=>'@'+x).join(', ')} yet.`:r.invited&&r.invited.length?`Started, and invited ${r.invited.map(x=>'@'+x).join(', ')}.`:'Streak started. Check in today for your first node.')}catch(er){toast(er.message)}return}
- stLocal().push({id:'st'+Date.now().toString(36),category:STK.pick,kind:STK._kind||null,title,count:0,best:0,last_day:null,created:Date.now()});save();toast('Streak started. Check in today for your first node.');rerender()});
+ if(ONLINE()){try{const r=await API('/api/streaks',{method:'POST',body:{category:STK.pick,title,invite:friends,kind:STK._kind||undefined}});STK.data=null;await stLoad();toast(r.missing&&r.missing.length?`Started. No one is called ${r.missing.map(x=>'@'+x).join(', ')} yet.`:r.invited&&r.invited.length?`Started, and invited ${r.invited.map(x=>'@'+x).join(', ')}.`:'Streak started. Check in today to wake up Sparky.')}catch(er){toast(er.message)}return}
+ stLocal().push({id:'st'+Date.now().toString(36),category:STK.pick,kind:STK._kind||null,title,count:0,best:0,last_day:null,created:Date.now()});save();toast('Streak started. Check in today to wake up Sparky.');rerender()});
 
 /* ---------- route, menu, and asking Orion ---------- */
 (()=>{if(!APP_ROUTES.includes('streaks'))APP_ROUTES.push('streaks');if(!NAV2.some(n=>n[0]==='streaks')){const i=NAV2.findIndex(n=>n[0]==='goals');NAV2.splice(i<0?2:i+1,0,['streaks','Streaks','streak'])}
@@ -96,7 +96,7 @@ render=(old=>function(){const r=location.hash.slice(1).split('?')[0]||'home';
  old()})(render);
 brain=(old=>function(a,t,via){const s=String(t||'').trim();
  const mk=s.match(/^(?:start|begin|create)\s+(?:a|an|my)?\s*(\w+)\s+streak$/i);
- if(mk){const c=SCAT.find(x=>x[0]===mk[1].toLowerCase()||x[1].toLowerCase()===mk[1].toLowerCase());if(c){STK.pick=c[0];setTimeout(()=>location.hash='streaks',400);return{r:`Let's start a ${c[1].toLowerCase()} streak. I opened Streaks with ${c[1]} picked: name it and check in today for your first node.`,acts:['Opened Streaks']}}}
+ if(mk){const c=SCAT.find(x=>x[0]===mk[1].toLowerCase()||x[1].toLowerCase()===mk[1].toLowerCase());if(c){STK.pick=c[0];setTimeout(()=>location.hash='streaks',400);return{r:`Let's start a ${c[1].toLowerCase()} streak. I opened Streaks with ${c[1]} picked: name it and check in today to wake up Sparky.`,acts:['Opened Streaks']}}}
  if(/\b(my streaks?|streak leaderboard|leaderboard|check in (?:on )?my streaks?)\b/i.test(s)){setTimeout(()=>location.hash='streaks',400);const n=ONLINE()?(STK.data?.streaks||[]).length:stLocal().length;return{r:n?`Opening Streaks. You have ${n} going.`:'Opening Streaks. Pick one of 8 categories to start your first.',acts:['Opened Streaks']}}
  return old(a,t,via)})(brain);
 /* honest copy: phone calls and texts are not live yet */

@@ -35,6 +35,8 @@ function nxDraw3(o,now){const el=o.el,cv=o.cv,ctx=o.ctx,C=NXC.col,rect=el.getBou
  let g=ctx.createRadialGradient(cx,cy*.92,0,cx,cy,R);g.addColorStop(0,rgb(mixc(C.mid,C.deep,.35),.95));g.addColorStop(.55,rgb(mixc(C.deep,[2,6,18],.25),1));g.addColorStop(1,rgb([2,5,14],1));ctx.fillStyle=g;ctx.globalAlpha=Math.min(1,.25+IA);ctx.fillRect(0,0,W,W);ctx.globalAlpha=1;
  const energy=q.glow+lvl*.35+o.bloom*.4+Math.sin(T*.8)*.03;
  g=ctx.createRadialGradient(cx,cy,0,cx,cy,R*(.55+energy*.25));g.addColorStop(0,rgb(glowC,(.28+energy*.22)*B));g.addColorStop(1,rgb(glowC,0));ctx.globalCompositeOperation='lighter';ctx.fillStyle=g;ctx.fillRect(0,0,W,W);
+ /* 1b. aurora: two slow currents of colour drifting through the lens */
+ for(const [ph,col,sz] of [[0,glowC,.62],[2.6,mixc([132,104,255],HU,o.hk*.5),.52]]){const a=T*.22+ph,ax=cx+Math.cos(a)*R*.34,ay=cy+Math.sin(a*1.3)*R*.26;g=ctx.createRadialGradient(ax,ay,0,ax,ay,R*sz);g.addColorStop(0,rgb(col,.16*B*IA));g.addColorStop(1,rgb(col,0));ctx.fillStyle=g;ctx.fillRect(0,0,W,W)}
  /* 2. the constellation */
  const n=W<120?54:W<260?96:140,G=nnGeom(n),SR0=R*.8,pts=new Array(n),sweep=((T*.55)%2.4)-1.2;
  for(let i=0;i<n;i++){let [x,y,z]=G.P[i];const lat=y;
@@ -43,18 +45,26 @@ function nxDraw3(o,now){const el=o.el,cv=o.cv,ctx=o.ctx,C=NXC.col,rect=el.getBou
   if(st==='speaking'||st==='listening')r*=1+lvl*.07*Math.sin(lat*6+T*7+i*.3);
   const x1=x*cyr+z*syr,z1=-x*syr+z*cyr,y2=y*cxr-z1*sxr,z2=y*sxr+z1*cxr;
   const band=q.band>.01?Math.exp(-((lat-sweep)**2)/.018)*q.band:0;
-  pts[i]=[cx+x1*r,cy+y2*r,z2,band,i%2===1&&o.dd>.02]}
+  pts[i]=[cx+x1*r,cy+y2*r,z2,band,i%2===1&&o.dd>.02,i]}
  ctx.lineWidth=Math.max(.6,R*.0045);
  for(const [a,b] of G.L){const p=pts[a],r2=pts[b],zz=(p[2]+r2[2])/2;if(zz<-.35)continue;const al=(q.link+(p[3]+r2[3])*.25)*(zz+.35)*B*IA*IA;if(al<.01)continue;
   ctx.strokeStyle=rgb(p[4]&&r2[4]?mixc(twoC,glowC,.3):tintC,Math.min(.6,al));ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(r2[0],r2[1]);ctx.stroke()}
- for(const p of pts){const d=(p[2]+1)/2,s=R*(.006+d*.011)*(1+p[3]*.8),al=(.12+d*.7+p[3]*.6)*B*Math.min(1,IA*1.6);const c=p[4]?mixc(twoC,[255,255,255],d*.18):mixc(glowC,[255,255,255],d*.55+p[3]*.3);
+ for(const p of pts){const d=(p[2]+1)/2,s=R*(.006+d*.011)*(1+p[3]*.8),al=(.12+d*.7+p[3]*.6)*B*Math.min(1,IA*1.6)*(NXC.rm?1:.82+.18*Math.sin(T*2.6+p[5]*12.9));const c=p[4]?mixc(twoC,[255,255,255],d*.18):mixc(glowC,[255,255,255],d*.55+p[3]*.3);
   ctx.fillStyle=rgb(c,Math.min(1,al));ctx.beginPath();ctx.arc(p[0],p[1],s,0,6.2832);ctx.fill()}
+ /* 2b. signals: small lights that travel along the web, more of them while Orion thinks or works */
+ if(!NXC.rm&&W>=60){o.pl=o.pl||[];const rate=({thinking:9,executing:7,speaking:4,listening:3,done:5}[st]||1.6)*(W<120?.5:1);o.pa=(o.pa||0)+dt*rate;
+  while(o.pa>1&&o.pl.length<24){o.pa--;o.pl.push({e:(Math.random()*G.L.length)|0,t:0,v:.7+Math.random()*.9,f:Math.random()<.5})}
+  o.pl=o.pl.filter(P=>(P.t+=dt*P.v)<1);
+  for(const P of o.pl){const [a,b]=G.L[P.e],A=pts[P.f?a:b],Bp=pts[P.f?b:a],zz=(A[2]+Bp[2])/2;if(zz<-.15)continue;const x=A[0]+(Bp[0]-A[0])*P.t,y=A[1]+(Bp[1]-A[1])*P.t,fade=Math.sin(P.t*Math.PI)*(zz+.15)*B*IA,rr=R*(.012+zz*.008);
+   g=ctx.createRadialGradient(x,y,0,x,y,rr*3.2);g.addColorStop(0,rgb(mixc(glowC,[255,255,255],.7),Math.min(1,fade)));g.addColorStop(1,rgb(glowC,0));ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,rr*3.2,0,6.2832);ctx.fill()}}
  /* 3. no pendant: a soft living core of light at the centre of the web */
  {const ia=o.ia??1;g=ctx.createRadialGradient(cx+pxv*R*.4,cy+pyv*R*.4,0,cx,cy,R*.5);g.addColorStop(0,rgb(mixc(C.core,HU,o.hk*.6*hw),(.42+energy*.3)*B*ia));g.addColorStop(.35,rgb(glowC,.2*B*ia));g.addColorStop(1,rgb(glowC,0));ctx.fillStyle=g;ctx.fillRect(0,0,W,W)}
  ctx.globalCompositeOperation='source-over';ctx.restore();
  /* 4. the rim: a thin, precise edge, brighter at the top, with a state light when Orion needs you or is listening */
  g=ctx.createLinearGradient(0,0,0,W);g.addColorStop(0,'rgba(255,255,255,.32)');g.addColorStop(.45,rgb(C.tint,.08));g.addColorStop(1,rgb(glowC,.25));ctx.strokeStyle=g;ctx.lineWidth=Math.max(1,R*.014);ctx.beginPath();ctx.arc(cx,cy,R-ctx.lineWidth/2,0,6.2832);ctx.stroke();
  g=ctx.createRadialGradient(cx-R*.35,cy-R*.62,0,cx-R*.35,cy-R*.62,R*.5);g.addColorStop(0,'rgba(255,255,255,.12)');g.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=g;ctx.beginPath();ctx.arc(cx,cy,R,0,6.2832);ctx.fill();
+ /* glass: a thin specular arc along the upper left, like light on a lens */
+ if(W>=80){g=ctx.createLinearGradient(cx-R,cy-R,cx,cy);g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.5,'rgba(255,255,255,.38)');g.addColorStop(1,'rgba(255,255,255,0)');ctx.strokeStyle=g;ctx.lineWidth=Math.max(1,R*.018);ctx.lineCap='round';ctx.beginPath();ctx.arc(cx,cy,R*.9,3.55,4.55);ctx.stroke()}
  const rimA=q.rim*(st==='approval'?.55+.45*Math.sin(T*1.6):st==='listening'?.6+lvl*.6:1)+o.bloom*.5;
  if(rimA>.02){ctx.save();ctx.beginPath();ctx.arc(cx,cy,R,0,6.2832);ctx.clip();ctx.shadowColor=rgb(glowC,1);ctx.shadowBlur=R*.16;ctx.strokeStyle=rgb(glowC,.5*rimA);ctx.lineWidth=R*.025;ctx.beginPath();ctx.arc(cx,cy,R-R*.012,0,6.2832);ctx.stroke();ctx.restore()}}
 /* keep per-orb palettes (the second Orion's color) */

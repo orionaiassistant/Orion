@@ -168,3 +168,31 @@ Apply `migrations/0006_streaks.sql`. It adds an optional `username` (unique, cas
 - Shared streaks: invite friends by username. They must accept, and each person keeps their own count. Invites are rate-limited.
 - Leaderboard: `GET /api/streaks/leaderboard?category=` lists only people who chose a username and left "Show me on the leaderboard" on. It shows username, category and live count, nothing else.
 - Endpoints: `GET/POST /api/streaks`, `PUT /api/streaks/profile`, `POST /api/streaks/:id/{checkin|invite|accept|decline|leave}`, `GET /api/streaks/leaderboard`.
+
+## Going live on orionaiassistant.com (December 2026)
+1. Double-click **Deploy Orion.command** (Mac) or **Deploy Orion (Windows).bat**. It logs in to Cloudflare, updates the database, publishes Orion and stamps the version. Run it again for every new version: the live site updates in about a minute and open copies of Orion refresh themselves.
+2. Domain: once orionaiassistant.com is registered in this Cloudflare account, attach it in Cloudflare: Workers & Pages > orion > Settings > Domains & Routes > Add > Custom domain (add `orionaiassistant.com` and `www.orionaiassistant.com`).
+3. Payments: Workers & Pages > orion > Settings > Variables and Secrets > Add > Secret, name `STRIPE_SECRET_KEY`, value = your **secret** key (sk_live_…) from Stripe > Developers > API keys. That's all: Orion creates its own Stripe webhook the first time someone pays. (The publishable key, pk_live_…, isn't needed.)
+4. Email (free): add a `RESEND_API_KEY` secret (resend.com, 3,000 emails a month free) after verifying orionaiassistant.com there; or turn on Cloudflare Email Service for the domain and uncomment `send_email` in wrangler.jsonc.
+5. Notifications to phones are free and need no setup. Texts are optional: add `TELNYX_API_KEY` and `TELNYX_FROM` (or Twilio) secrets later.
+
+## Connect payments, email, texts and voice (2 minutes each)
+
+After the first deploy, double-click **Connect services.command** (Mac) or **Connect services (Windows).bat**.
+Pick a service, follow the one-line hint, and paste the key into the hidden prompt. It is stored encrypted in
+Cloudflare and works right away; nothing is saved in these files.
+
+| Service | What you need | Cost |
+|---|---|---|
+| Payments | Stripe secret key | Stripe's per-payment fee |
+| Email | Resend API key, after verifying orionaiassistant.com at resend.com | Free up to 3,000 emails a month |
+| Texts | Telnyx or Twilio number with SMS, registered for US texting (10DLC) | Per text plus a small monthly number fee |
+| Voice | ElevenLabs API key. Orion picks the most natural voice on your account automatically (Eleven v4 Turbo) | ElevenLabs plan |
+| Telegram | A bot token from @BotFather in Telegram. Each person then connects in one tap from Settings | Free |
+
+Phone notifications (web push) are free and need no setup. People can also text from their own Twilio or Telnyx number (they pay about a cent a text to their provider); Settings walks them through it. Without ElevenLabs, Orion speaks with Inworld TTS-2 on
+Workers AI, then Deepgram Aura-2, both included with Cloudflare.
+
+## Ads and tracking
+Use links like `https://orionaiassistant.com/?utm_source=holo&utm_campaign=launch`. Orion remembers the tags for
+each new visitor, and the admin Analytics view shows visitors and sign-ups by source and campaign.

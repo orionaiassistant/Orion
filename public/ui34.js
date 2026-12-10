@@ -75,7 +75,7 @@ function plusSec(){return `<section class="band lplus" id="second"><div class="w
      ['check','A second opinion','Have your second Orion review important answers and plans before you act on them.'],
      ['layers','Life and work, apart','Give each Orion its own role and instructions, like home and business. Conversations stay separate.']].map(([i,t,d])=>`<div class="pl-card">${ic(i,18)}<b>${t}</b><p>${d}</p></div>`).join('')}
  </div>
- <div class="pl-buy" data-rv><div class="pl-pair">${plusPair?plusPair(96,'Orion','Lyra','Your day','Your next big thing'):''}</div>
+ <div class="pl-buy" data-rv><div class="pl-pair">${plusPair?plusPair(96,'Orion','Orion 2','Your day','Your next big thing'):''}</div>
   <div class="pl-price"><b>$9.99</b><span>per month · about 33¢ a day</span><ul><li>${ic('check',14)} Your second Orion, with its own role</li><li>${ic('check',14)} Teamwork on big goals</li><li>${ic('check',14)} Reviews before you act</li><li>${ic('check',14)} Cancel anytime</li></ul>
   <a class="btn lg" href="#join">Start free, add Plus anytime ${ic('arrow',16)}</a><p class="small">Your first Orion is free forever. Its own phone number is coming soon.</p></div></div>
 </div></section>`}

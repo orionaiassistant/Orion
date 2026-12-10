@@ -22,25 +22,36 @@ export const scrub = (s, key) => String(s || '').split(key || '\u0000').join('[k
 
 // ---------- talking to each provider ----------
 const TO = 20000;
-async function listModels(provider, key) {
+/* Every provider's own model list is read live, so newly released models show up and retired ones disappear
+   without an Orion update. Orion then picks a sensible default (a fast, capable, current model) and the person can change it. */
+const SKIP = /(audio|realtime|tts|transcribe|search|image|embedding|moderation|vision|instruct|codex|computer|live|aqa|learnlm|\d{4}-\d{2}-\d{2}|-\d{3}$)/;
+async function availableModels(provider, key) {
   if (provider === 'anthropic') {
-    const r = await fetch('https://api.anthropic.com/v1/models?limit=50', { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' }, signal: AbortSignal.timeout(TO) });
+    const r = await fetch('https://api.anthropic.com/v1/models?limit=100', { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' }, signal: AbortSignal.timeout(TO) });
     if (!r.ok) return { status: r.status, text: await r.text() };
-    const ids = ((await r.json()).data || []).map(m => m.id);           // newest first
-    return { model: ids.find(i => /sonnet/.test(i)) || ids.find(i => /haiku/.test(i)) || ids[0] };
+    const ids = ((await r.json()).data || []).map(m => ({ id: m.id, name: m.display_name || m.id }));            // newest first
+    return { models: ids, pick: (ids.find(i => /sonnet/.test(i.id)) || ids.find(i => /haiku/.test(i.id)) || ids[0])?.id };
   }
   if (provider === 'openai') {
     const r = await fetch('https://api.openai.com/v1/models', { headers: { Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(TO) });
     if (!r.ok) return { status: r.status, text: await r.text() };
-    const ms = ((await r.json()).data || []).filter(m => /^gpt-\d/.test(m.id) && !/(audio|realtime|tts|transcribe|search|image|nano|preview|instruct|vision|\d{4}-\d{2}-\d{2})/.test(m.id)).sort((a, b) => (b.created || 0) - (a.created || 0));
-    return { model: (ms.find(m => /mini/.test(m.id)) || ms[0])?.id };
+    const ms = ((await r.json()).data || []).filter(m => /^(gpt-\d|o\d)/.test(m.id) && !SKIP.test(m.id) && !/preview|nano|-pro\b/.test(m.id)).sort((a, b) => (b.created || 0) - (a.created || 0));
+    const pick = ms.find(m => /terra/.test(m.id)) || ms.find(m => /mini/.test(m.id)) || ms.find(m => /sol/.test(m.id)) || ms[0];
+    return { models: ms.slice(0, 12).map(m => ({ id: m.id, name: m.id })), pick: pick?.id };
   }
-  const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(TO) });
+  const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(TO) });
   if (!r.ok) return { status: r.status, text: await r.text() };
-  const ms = ((await r.json()).models || []).filter(m => (m.supportedGenerationMethods || []).includes('generateContent') && /gemini-[\d.]+-flash$/.test(m.name.replace('models/', '')));
   const ver = n => parseFloat((n.match(/gemini-([\d.]+)/) || [])[1] || 0);
-  ms.sort((a, b) => ver(b.name) - ver(a.name));
-  return { model: ms[0]?.name.replace('models/', '') };
+  const ms = ((await r.json()).models || []).map(m => ({ id: m.name.replace('models/', ''), name: m.displayName || m.name, methods: m.supportedGenerationMethods || [] }))
+    .filter(m => m.methods.includes('generateContent') && /^gemini-/.test(m.id) && !SKIP.test(m.id) && !/preview|exp|lite|tts/.test(m.id)).sort((a, b) => ver(b.id) - ver(a.id));
+  const pick = ms.find(m => /flash/.test(m.id)) || ms[0];
+  return { models: ms.slice(0, 12).map(({ id, name }) => ({ id, name })), pick: pick?.id };
+}
+async function listModels(provider, key) { const r = await availableModels(provider, key); return r.status ? r : { model: r.pick }; }
+/* a stored model was retired by the provider: pick its current replacement and remember it */
+export async function healModel(env, uid, provider, key) {
+  try { const r = await availableModels(provider, key); if (r.status || !r.pick) return null;
+    await run(env.DB, `UPDATE provider_keys SET model=?,updated_at=? WHERE user_id=? AND provider=?`, r.pick, now(), uid, provider); return r.pick; } catch { return null; }
 }
 // a real one-word request: proves the key works AND that the account can actually run a model (billing, quota)
 async function ping(provider, key, model) {
@@ -113,6 +124,19 @@ export async function aiApi(env, req, p, m, body, u) {
     for (const k of ['shareMemory', 'showModels', 'compare']) if (body[k] !== undefined) a[k] = !!body[k];
     prefs.ai = a; await run(env.DB, `UPDATE users SET prefs=? WHERE id=?`, JSON.stringify(prefs), uid); u.prefs = JSON.stringify(prefs);
     return json({ ok: true, prefs: aiPrefs(u) });
+  }
+  const mm = p.match(/^\/api\/ai\/providers\/(anthropic|openai|gemini)\/models?$/);
+  if (mm) {                                                          // see the provider's current models, and pick one
+    const row = await first(env.DB, `SELECT key_enc,model FROM provider_keys WHERE user_id=? AND provider=? AND status='connected'`, uid, mm[1]);
+    if (!row) bad(`${PROVIDERS[mm[1]].name} isn't connected.`, 404);
+    const key = await decryptText(env, row.key_enc), r = await availableModels(mm[1], key);
+    if (r.status) bad(explain(mm[1], r.status, scrub(r.text, key)), 400);
+    if (m === 'GET') return json({ current: row.model, recommended: r.pick, models: r.models });
+    if (m === 'PUT') {
+      const want = str(body.model, 120); if (!r.models.some(x => x.id === want)) bad('Pick one of the models listed for your account.');
+      await run(env.DB, `UPDATE provider_keys SET model=?,updated_at=? WHERE user_id=? AND provider=?`, want, now(), uid, mm[1]);
+      return json({ ok: true, model: want });
+    }
   }
   const mt = p.match(/^\/api\/ai\/providers\/(anthropic|openai|gemini)(\/test)?$/);
   if (!mt) return null;

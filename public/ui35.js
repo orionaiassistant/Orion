@@ -78,7 +78,7 @@ lsRun=function(){clearInterval(LS_T);LS_N=1;lsPaint(1);if(NXC.rm){LS_N=372;lsPai
  LS_T=setInterval(()=>{const step=LS_N<14?1:LS_N<60?2:LS_N<150?5:9;LS_N=Math.min(372,LS_N+step);const lv=stageOf(LS_N).lvl;lsPaint(LS_N,{pop:lv!==last});last=lv;if(LS_N>=372)clearInterval(LS_T)},90)};
 landing=(old=>function(){let h=old();
  h=h.replace(/<strong>(\d+)<\/strong><\/li>/g,'<strong>$1<small> days</small></strong></li>');
- h=h.replace('<b>It grows as you do.</b> Spark, Signal, Node, Network, Cluster, Grid, Supercore, and the North Star at 365 days.','<b>It grows as you do.</b> A spark becomes a network, then a sphere, then a glowing core. At 365 days it becomes a full Orion orb.');
+ h=h.replace('<b>It grows as you do.</b> Sparky, Signal, Node, Network, Cluster, Grid, Supercore, and the North Star at 365 days.','<b>It grows as you do.</b> A spark becomes a network, then a sphere, then a glowing core. At 365 days it becomes a full Orion orb.');
  h=h.replace('<b>8 categories.</b> Fitness, reading, learning, mindfulness, health, money, creativity and gratitude.','<b>8 categories, made for anyone.</b> Pick a small daily win, like a 10-minute walk, 5 pages, or one thing you\'re grateful for.');
  h=h.replace(/Fitness<\/span>/g,'Movement</span>').replace(/<span class="cat">([^]*?) Fitness<\/span>/g,'<span class="cat">$1 Movement</span>');
  h=h.replace('<span class="stk">'+ic('book',12)+' Read 10 pages</span>','<span class="stk">'+ic('book',12)+' Read 5 pages</span>');

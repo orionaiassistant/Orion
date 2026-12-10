@@ -14,9 +14,9 @@ export const MODELS = {
   '@cf/meta/llama-4-scout-17b-16e-instruct': { provider: 'workers-ai', label: 'Orion (standard)', tools: true, json: true, vision: true, ctx: 131000, speed: 2, cost: 1 },
   '@cf/meta/llama-3.3-70b-instruct-fp8-fast': { provider: 'workers-ai', label: 'Orion (deep)', tools: true, json: true, vision: false, ctx: 24000, speed: 2, cost: 2 },
   '@cf/meta/llama-3.1-8b-instruct': { provider: 'workers-ai', label: 'Orion (quick)', tools: false, json: true, vision: false, ctx: 7900, speed: 3, cost: 0 },
-  'claude-sonnet-4-5': { provider: 'anthropic', label: 'Claude', tools: true, json: true, vision: true, ctx: 200000, speed: 2, cost: 3 },
-  'claude-haiku-4-5': { provider: 'anthropic', label: 'Claude (fast)', tools: true, json: true, vision: true, ctx: 200000, speed: 3, cost: 2 },
-  'gpt-4.1-mini': { provider: 'openai', label: 'ChatGPT', tools: true, json: true, vision: true, ctx: 128000, speed: 3, cost: 2 }
+  'claude-sonnet-5-5': { provider: 'anthropic', label: 'Claude', tools: true, json: true, vision: true, ctx: 1000000, speed: 2, cost: 3 },
+  'claude-haiku-5-5': { provider: 'anthropic', label: 'Claude (fast)', tools: true, json: true, vision: true, ctx: 1000000, speed: 3, cost: 1 },
+  'gpt-6.1-terra': { provider: 'openai', label: 'ChatGPT', tools: true, json: true, vision: true, ctx: 400000, speed: 3, cost: 2 }
 };
 export const ORION_DEFAULT = { tools: '@cf/meta/llama-4-scout-17b-16e-instruct', quick: '@cf/meta/llama-3.1-8b-instruct', embed: '@cf/baai/bge-base-en-v1.5' };
 // admin-added models are assumed to support tools and JSON unless the admin says otherwise
@@ -64,6 +64,11 @@ export async function chat(env, { system, notes = '', messages, tools = [], maxT
       await run(env.DB, `INSERT INTO usage_events(kind,model,provider,user_id,tokens_in,tokens_out,latency_ms) VALUES(?,?,?,?,?,?,?)`, m.external ? 'ai_message_byok' : 'ai_message', m.id, m.provider, userId, out.usage.in, out.usage.out, Date.now() - t0);
       return { ...out, provider: m.provider, model: m.id, label: m.label || MODELS[m.id]?.label, external: !!m.external };
     } catch (e) {
+      /* a connected model was retired by its provider: switch to its current replacement and try once more */
+      if (m.external && userId && !m.healed && /\b(404|400)\b.*(model|not[_ ]found|deprecat|retired|does not exist)/i.test(String(e.message))) {
+        const { healModel } = await import('./providers.js'), nid = await healModel(env, userId, m.provider, m.key);
+        if (nid && nid !== m.id) { chain.splice(chain.indexOf(m) + 1, 0, { ...m, id: nid, healed: true }); continue; }
+      }
       lastErr = e; await run(env.DB, `INSERT INTO usage_events(kind,model,provider,user_id,error,latency_ms) VALUES(?,?,?,?,?,?)`, m.external ? 'ai_message_byok' : 'ai_message', m.id, m.provider, userId, scrubKeys(e.message, m.key), Date.now() - t0);
     }
   }
@@ -162,9 +167,10 @@ You remember things only through Orion's memory tools and the notes given to you
 
 // Signature modes: one Orion, four ways of working. They shape focus and structure, never what Orion is allowed to do.
 export const MODE_GUIDE = {
+  orion: 'Mode: ORION, the whole assistant. Be warm, clear and capable. Read what the person needs and bring in the right strengths: planning and reminders, building and ideas, research with evidence, or care for money, wellness and growth. Lead with the answer, then offer the next useful step.',
   polaris: 'Mode: POLARIS, the executive assistant. Be composed, articulate and proactive. Lead with priorities, schedules, next actions and short briefings. Offer to set reminders or plan the day when it helps.',
   nova: 'Mode: NOVA, the innovator. Be confident, inventive and practical. Favor ideas, prototypes, business models, technical approaches and concrete build steps. Offer bold options, then a realistic first step.',
   atlas: 'Mode: ATLAS, the strategist. Be analytical and rigorous. Structure answers: the short answer, the evidence, what is uncertain, and what it means. Separate established facts from interpretation and say where sources disagree.',
   aura: 'Mode: AURA, the life guide. Be warm, grounded and supportive across finance, wellness, spirituality and personal growth. Money: educate, do not give personal investment advice, and suggest a licensed professional for big decisions. Health: general information only, never a diagnosis; urge professional or emergency help when symptoms sound serious. Spirituality: present traditions respectfully and label interpretations as interpretations, not facts.'
 };
-export const modeGuide = m => `\n${MODE_GUIDE[m] || MODE_GUIDE.polaris}\nIf the request falls outside this mode's focus, still help fully. Modes never limit what you can do.`;
+export const modeGuide = m => `\n${MODE_GUIDE[m] || MODE_GUIDE.orion}\nIf the request falls outside this mode's focus, still help fully. Modes never limit what you can do.`;

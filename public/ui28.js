@@ -9,7 +9,7 @@
 Object.assign(OPAL,{nova:{mid:[128,112,255],deep:[18,10,58],glow:[136,118,255],tint:[222,214,255],core:[240,236,255]},
  atlas:{mid:[60,180,236],deep:[4,24,44],glow:[70,196,240],tint:[200,240,255],core:[230,248,255]},
  aura:{mid:[186,150,240],deep:[30,14,46],glow:[214,160,236],tint:[246,222,255],core:[252,242,255]}});
-const sigPal=id=>id==='polaris'?'polaris':id;
+const sigPal=id=>id==='polaris'||id==='orion'?'polaris':id;
 
 /* richer prompts so each mode shows what it is for */
 const SIG_PROMPTS={polaris:['What should I focus on today?','Plan my week','Remind me to call the dentist Wednesday at noon','Show my morning briefing','Make a checklist for today'],
@@ -44,7 +44,7 @@ const MODE_TOOLS=[
  [/\b(what should i (?:focus on|do first|prioriti[sz]e|work on)|(?:my )?top (?:3|three)? ?priorities|my priorities|focus (?:for )?today)\b/i,(a,m,via)=>{
   const t1=sod(Date.now())+DAY,items=[];
   (a.reminders||[]).filter(r=>!r.done&&r.at<t1).sort((x,y)=>x.at-y.at).slice(0,2).forEach(r=>items.push(`${r.text} (${fmtD(r.at)})`));
-  (a.goals||[]).map(g=>[g,goalPace(g)]).filter(([g,q])=>q.st[0]!=='ok').slice(0,2).forEach(([g,q])=>items.push(`Move "${g.title}" forward: ${q.per}`));
+  (a.goals||[]).map(g=>[g,goalPace(g)]).filter(([g,q])=>q.st[0]!=='ok').slice(0,2).forEach(([g,q])=>items.push(`Move "${g.title}" forward: ${String(q.per).replace(/\.00\b/g,"")}`));
   try{(XS().missions||[]).filter(x=>x.status==='active').slice(0,1).forEach(mi=>{const s=(mi.steps||[]).find(x=>!x.done);if(s)items.push(`${mi.objective}: ${s.title}`)})}catch(e){}
   const fill=['Block 90 minutes for your most important work','Clear quick replies in one 20-minute batch','Plan tomorrow before you stop for the day'];
   const top=items.slice(0,3);for(const f of fill){if(top.length>=3)break;top.push(f)}

@@ -3,7 +3,7 @@
 
 /* ---------- server detection: same address as the site, or window.ORION_API ---------- */
 let SERVER=null;   /* null = checking, false = preview, true = online */
-const API=(p,o={})=>fetch((ORION_API||'')+p,{credentials:'include',...o,headers:{'Content-Type':'application/json','X-Orion':'1',...(o.headers||{})},body:o.body&&typeof o.body!=='string'?JSON.stringify(o.body):o.body}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok){window.ORB&&r.status>=500&&ORB.fail();throw Object.assign(new Error(j.error||'Something went wrong'),{status:r.status})}return j}).catch(e=>{if(e instanceof TypeError){e.status=0;window.ORB&&ORB.fail()}throw e});
+const API=(p,o={})=>fetch((ORION_API||'')+p,{credentials:'include',...o,headers:{'Content-Type':'application/json','X-Orion':'1',...(()=>{try{const v=localStorage.getItem('orion.src');return v?{'X-Orion-Src':encodeURIComponent(v).slice(0,600)}:{}}catch(e){return{}}})(),...(o.headers||{})},body:o.body&&typeof o.body!=='string'?JSON.stringify(o.body):o.body}).then(async r=>{const j=await r.json().catch(()=>({}));if(!r.ok){window.ORB&&r.status>=500&&ORB.fail();throw Object.assign(new Error(j.error||'Something went wrong'),{status:r.status})}return j}).catch(e=>{if(e instanceof TypeError){e.status=0;window.ORB&&ORB.fail()}throw e});
 (async()=>{try{const r=await fetch((ORION_API||'')+'/api/health',{credentials:'include'});SERVER=r.ok&&(await r.json()).ok===true}catch(e){SERVER=false}if(SERVER){render.keep=true;render()}})();
 const ONLINE=()=>SERVER===true;
 

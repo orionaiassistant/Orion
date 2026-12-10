@@ -1,10 +1,12 @@
 import { billingWebhook } from './billing.js';
+import { VOICES, speak } from './voice.js';
 // Orion on Cloudflare: one Worker serves the website (static assets), the API, the admin API and the Claude/ChatGPT connector.
 import { json, bad, str, id, now, addMs, all, first, run, setCookie, sha256, token, emailOk, parseJSON, limited, ipHash, clientIp, makeRef, encryptText, HttpError } from './lib.js';
 import { userApi, deviceApi } from './api.js';
 import { adminApi } from './admin.js';
 import { mcp } from './mcp.js';
 import { sendDueEmails } from './mailer.js';
+import { sendDueReminders, telegramHook } from './notify.js';
 import { TOOL, execute, log } from './tools.js';
 
 const CATS = ['New Features', 'AI Intelligence', 'Voice and Calling', 'Orb and Visual Design', 'Memory and Personalization', 'Integrations', 'Bug Reports', 'Other'];
@@ -40,8 +42,9 @@ export default {
 async function publicApi(req, env, url, ctx) {
   const p = url.pathname, m = req.method;
   if (p === '/api/billing/webhook' && m === 'POST') return billingWebhook(env, req);
+  if (p === '/api/telegram/hook' && m === 'POST') return telegramHook(env, req);
   if (p === '/api/health') return json({ ok: true, time: now(), brain: env.AI ? 'orion' : 'on-device' });
-  if (p === '/api/content' && m === 'GET') return json(Object.fromEntries((await all(env.DB, `SELECT key,value FROM site_content`)).map(r => [r.key, parseJSON(r.value, null)])), 200, { 'Cache-Control': 'public, max-age=60' });
+  if (p === '/api/content' && m === 'GET') return json(Object.fromEntries((await all(env.DB, `SELECT key,value FROM site_content WHERE key NOT LIKE 'stripe%' AND key NOT LIKE 'vapid%' AND key NOT LIKE 'tg_%' AND key NOT LIKE 'eleven%' AND key NOT LIKE '%secret%' AND key NOT LIKE '%lock%'`)).map(r => [r.key, parseJSON(r.value, null)])), 200, { 'Cache-Control': 'public, max-age=60' });
   if (p === '/api/roadmap' && m === 'GET') return json({ note: parseJSON((await first(env.DB, `SELECT value FROM site_content WHERE key='roadmap_note'`))?.value, null), items: await all(env.DB, `SELECT ref,title,category,status FROM suggestions WHERE status IN ('Planned','In Development','Testing','Released') ORDER BY featured DESC, updated_at DESC`) }, 200, { 'Cache-Control': 'public, max-age=60' });
   if (p === '/api/suggestions/mine' && m === 'GET') { const refs = String(url.searchParams.get('refs') || '').split(',').filter(r => /^ORN-[A-Z0-9]{6}$/.test(r)).slice(0, 50); if (!refs.length) return json([]); return json(await all(env.DB, `SELECT ref,title,status,created_at,notified_at IS NOT NULL notified FROM suggestions WHERE ref IN (${refs.map(() => '?').join(',')})`, ...refs)); }
   if ((p === '/api/suggestions' || p === '/api/support') && m === 'POST') {
@@ -86,6 +89,13 @@ async function publicApi(req, env, url, ctx) {
 // Real voice previews, cached at Cloudflare's edge so repeat plays are instant.
 async function voicePreview(req, env, ctx) {
   const b = await req.json().catch(() => ({})), vid = String(b.voice || ''), name = (str(b.name, 24).replace(/[^\p{L} '\-]/gu, '') || 'Orion');
+  if (VOICES[vid]) {                                                   // Orion's four voices: the real engine, cached per voice
+    const key = new Request(`https://cache.orion/voice2/${vid}`), hit = await caches.default.match(key); if (hit) return hit;
+    if (await limited(env, 'vp:' + await ipHash(clientIp(req), env.SESSION_SALT), 30, 600e3)) bad('Too many previews. Try again in a few minutes.', 429);
+    const { res } = await speak(env, { text: "Hi, I'm Orion. I can plan your day, remember what matters, and keep everything on track.", voice: vid, mode: 'standard', tone: 'excited' });
+    const out = new Response(await res.arrayBuffer(), { headers: { 'Content-Type': 'audio/mpeg', 'Cache-Control': 'public, max-age=86400' } });
+    ctx.waitUntil(caches.default.put(key, out.clone())); return out;
+  }
   if (!VPROFILE[vid]) bad('Unknown voice');
   const cache = caches.default, key = new Request(`https://cache.orion/voice/${vid}/${encodeURIComponent(name.toLowerCase())}`);
   const hit = await cache.match(key); if (hit) return hit;
@@ -108,6 +118,8 @@ export async function runJobs(env) {
   try {
     // emails people asked Orion to send them
     try { ran += await sendDueEmails(env); } catch (e) { console.error('outbox', e); }
+    // reminders that came due: a free notification first, then a text or email
+    try { ran += await sendDueReminders(env); } catch (e) { console.error('reminders', e); }
     // cloud tasks that were approved/queued (e.g. from missions or Claude) run here, with backoff between attempts
     const due = await all(env.DB, `SELECT * FROM tasks WHERE target='cloud' AND status='queued' AND (run_at IS NULL OR run_at<=?) ORDER BY created_at LIMIT 25`, now());
     for (const t of due) {

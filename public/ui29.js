@@ -38,7 +38,7 @@ function mindHTML(){return `<section class="band lmind" id="mind"><div class="wr
    <div class="mcol mmid">
     <div class="msys">${MIND_SYS.slice(1,4).map(mindCard).join('')}</div>
     <button class="mcore" data-a="mind" data-v="core" aria-pressed="false" aria-label="Orion core: ${MIND_CORE.d}">${mark('idle',180)}<span class="mclabel"><b>Orion core</b><em>One intelligence</em></span></button>
-    <div class="mmodes"><span class="mml">Adaptive modes · one core</span><div class="mmrow">${SIG.map(m=>`<button class="mmode" data-a="mind" data-v="${m.id}" style="--c:${m.h}" aria-pressed="false">${ic(m.icon,14)}<b>${m.name}</b><em>${m.role.replace(/^The /,'')}</em><p class="mdesc">${esc(MIND_MODE[m.id].focus)}</p></button>`).join('')}</div></div>
+    <div class="mmodes"><span class="mml">Adaptive modes · one core</span><div class="mmrow">${SIG.filter(m=>m.id!=='orion').map(m=>`<button class="mmode" data-a="mind" data-v="${m.id}" style="--c:${m.h}" aria-pressed="false">${ic(m.icon,14)}<b>${m.name}</b><em>${m.role.replace(/^The /,'')}</em><p class="mdesc">${esc(MIND_MODE[m.id].focus)}</p></button>`).join('')}</div></div>
    </div>
    <div class="mcol mout">${mindCard(MIND_SYS[4])}</div>
   </div>

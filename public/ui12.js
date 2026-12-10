@@ -2,7 +2,7 @@
 
 /* ---------- theme system ---------- */
 const THK='orion.theme';
-const thPref=()=>'dark'; /* one theme for now: Immersive Dark. Light tokens stay in the CSS for later. */
+const thPref=()=>'light'; /* one theme for now: Immersive Dark. Light tokens stay in the CSS for later. */
 const thResolve=p=>p==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):p;
 function applyTheme(p,animate){const r=document.documentElement,t=thResolve(p);if(animate){r.classList.add('theming');clearTimeout(applyTheme.t);applyTheme.t=setTimeout(()=>r.classList.remove('theming'),600)}
  r.dataset.theme=t;r.dataset.themePref=p;const m=document.querySelector('meta[name=theme-color]');if(m)m.content=t==='dark'?'#070B14':'#ffffff'}

@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
-const sqlite = new DatabaseSync(':memory:'); for (const f of ['0001_init.sql', '0002_memory.sql', '0003_connected_intelligence.sql', '0004_billing.sql', '0005_orion_plus.sql', '0006_streaks.sql', '0007_voice_email_hooks.sql']) sqlite.exec(fs.readFileSync(ROOT + '/migrations/' + f, 'utf8'));
+const sqlite = new DatabaseSync(':memory:'); for (const f of ['0001_init.sql', '0002_memory.sql', '0003_connected_intelligence.sql', '0004_billing.sql', '0005_orion_plus.sql', '0006_streaks.sql', '0007_voice_email_hooks.sql', '0008_streak_shields.sql', '0009_streak_comeback_nudges.sql', '0010_founders.sql', '0011_notifications.sql']) sqlite.exec(fs.readFileSync(ROOT + '/migrations/' + f, 'utf8'));
 const norm = v => v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v;
 const DB = { prepare(sql) { const st = sqlite.prepare(sql); let ps = []; const o = { bind(...p) { ps = p.map(norm); return o; }, async all() { return { results: st.all(...ps) }; }, async first() { return st.get(...ps) ?? null; }, async run() { const r = st.run(...ps); return { meta: { changes: Number(r.changes) } }; } }; return o; } };
 globalThis.caches = { default: { match: async () => null, put: async () => {} } };
@@ -24,11 +24,15 @@ let cookie = '', adminCookie = '';
 const call = async (m, p, b) => { const res = await worker.fetch(new Request('https://orion.test' + p, { method: m, headers: { 'Content-Type': 'application/json', 'X-Orion': '1', cookie }, body: b === undefined ? undefined : JSON.stringify(b) }), env, { waitUntil() {} }); const sc = res.headers.get('set-cookie'); if (sc?.includes('orion_sid')) cookie = sc.split(';')[0]; const ct = res.headers.get('content-type') || ''; if (ct.includes('audio')) return { status: res.status, audio: new Uint8Array(await res.arrayBuffer()), headers: res.headers }; const t = await res.text(); try { return { status: res.status, body: JSON.parse(t) }; } catch { return { status: res.status, body: t }; } };
 
 // voice: default engine needs no key
-let r = await call('GET', '/api/voice/info'); ok(r.body.voices.length === 4 && r.body.voices.filter(v => v.gender === 'female').length === 2 && r.body.engines.aura && !r.body.engines.eleven, '4 voices (2 female, 2 male), default engine ready with no key');
-r = await call('POST', '/api/voice', { text: 'Good morning.', voice: 'smooth', mode: 'nova' }); ok(r.status === 200 && r.headers.get('x-orion-voice-engine') === 'aura' && ttsCalls.at(-1).inp.speaker === 'arcas', 'Aura-2 speaks with the mapped voice');
-env.ELEVENLABS_API_KEY = 'xi_test'; env.ELEVEN_VOICE_WARM = 'vid_warm';
-r = await call('POST', '/api/voice', { text: 'You did it!', voice: 'warm', mode: 'aura' }); ok(r.headers.get('x-orion-voice-engine') === 'eleven' && eleven.at(-1).url.includes('/vid_warm/stream') && eleven.at(-1).body.voice_settings.style === 0.65, 'premium engine streams with the mode\'s delivery');
-r = await call('POST', '/api/voice', { text: 'Hello.', voice: 'calm', mode: 'atlas' }); ok(r.headers.get('x-orion-voice-engine') === 'aura', 'voices without a premium ID fall back to the default engine');
+let r = await call('GET', '/api/voice/info'); ok(r.body.voices.length === 1 && r.body.voice === 'orion' && r.body.engines.aura && !r.body.engines.eleven, 'one Orion voice, default engine ready with no key');
+r = await call('POST', '/api/voice', { text: 'Good morning.', voice: 'smooth', mode: 'nova' }); ok(r.status === 200 && r.headers.get('x-orion-voice-engine') === 'inworld' && ttsCalls.at(-1).inp.voice_id === 'Ashley' && /^\[speak energetic and inventive\] Good morning\.$/.test(ttsCalls.at(-1).inp.text), 'Inworld speaks with Orion\'s voice and the mode\'s delivery');
+{ const keep = env.AI; env.AI = { run: async (model, inp) => { ttsCalls.push({ model, inp }); if (model === 'inworld/tts-2') throw new Error('down'); return new Response(new Uint8Array([9, 9])); } };
+  r = await call('POST', '/api/voice', { text: 'Sorry, that was a hard day.', voice: 'smooth', mode: 'nova', tone: 'empathetic' }); ok(r.status === 200 && r.headers.get('x-orion-voice-engine') === 'aura' && ttsCalls.at(-1).inp.speaker === 'thalia', 'if Inworld is down, Aura-2 speaks with the mapped voice'); env.AI = keep; }
+r = await call('POST', '/api/voice', { text: 'That was a hard day.', voice: 'bright', tone: 'empathetic' }); ok(/gentle and caring/.test(ttsCalls.at(-1).inp.text), 'the tone of what is said shapes the delivery');
+r = await call('POST', '/api/voice', { text: '**Done!** See https://x.y/z', voice: 'bright' }); ok(!/\*|https/.test(ttsCalls.at(-1).inp.text) && /the link in your chat/.test(ttsCalls.at(-1).inp.text), 'markdown and links are cleaned up before speaking');
+env.ELEVENLABS_API_KEY = 'xi_test'; env.ELEVEN_VOICE_ORION = 'vid_orion';
+r = await call('POST', '/api/voice', { text: 'You did it!', voice: 'warm', mode: 'aura', tone: 'excited' }); ok(r.headers.get('x-orion-voice-engine') === 'eleven' && eleven.at(-1).url.includes('/vid_orion/stream') && eleven.at(-1).body.model_id === 'eleven_v4_turbo' && eleven.at(-1).body.text.startsWith('[excited]') && eleven.at(-1).body.voice_settings.speed === 1.06, 'premium engine (Eleven v4 Turbo) speaks with the mode and the tone');
+delete env.ELEVEN_VOICE_ORION; r = await call('POST', '/api/voice', { text: 'Hello.', voice: 'calm', mode: 'atlas' }); ok(r.headers.get('x-orion-voice-engine') === 'eleven' && eleven.at(-1).url.includes('/21m00Tcm4TlvDq8ikWAM/stream'), 'with only an ElevenLabs key, Orion uses a default premium voice'); env.ELEVEN_VOICE_ORION = 'vid_orion';
 delete env.ELEVENLABS_API_KEY;
 
 // email me
@@ -59,3 +63,6 @@ await adm('POST', '/login', { email: 'owner@example.com', password: 'CorrectHors
 r = await adm('POST', '/voicelab/run', { text: 'Your three o\'clock moved to four.', engine: 'aura', voice: 'bright', mode: 'polaris' }); const lid = r.headers.get('x-lab-id'); ok(r.status === 200 && lid && r.headers.get('x-total-ms') !== null, 'Voice Lab runs a script and measures latency');
 await adm('POST', `/voicelab/${lid}/rate`, { natural: 4, clarity: 5, expressive: 3, pronunciation: 5 });
 r = await adm('GET', '/voicelab'); ok(r.body.results[0].naturalness === 4 && r.body.modes.includes('aura'), 'ratings roll up per engine, voice and mode');
+{ const keep = env.AI; env.AI = { run: async (model, inp) => { ok(model === '@cf/openai/whisper-large-v3-turbo' && typeof inp.audio === 'string', 'speech goes to Whisper as base64'); return { text: ' Plan my week ' }; } };
+  const res = await worker.fetch(new Request('https://orion.test/api/voice/listen', { method: 'POST', headers: { 'Content-Type': 'audio/webm', 'X-Orion': '1', cookie }, body: new Uint8Array([1, 2, 3, 4]) }), env, { waitUntil() {} });
+  const j = await res.json(); ok(res.status === 200 && j.text === 'Plan my week', 'spoken words come back as text'); env.AI = keep; }

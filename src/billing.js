@@ -5,10 +5,11 @@
 //   GET  /api/billing            the person's plan
 //   POST /api/billing/webhook    Stripe tells Orion what happened (signature checked; the only source of truth)
 //
-// Needs STRIPE_SECRET_KEY, STRIPE_PRICE_ID (the $9.99/month price) and STRIPE_WEBHOOK_SECRET.
+// Needs STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET. STRIPE_PRICE_ID is optional: without it, the $9.99/month price is created inline at checkout.
 // Access rule (hasPlus): 'active' or 'past_due' (Stripe is retrying a failed card). 'canceled' locks the second Orion; its data stays.
 // Without them the endpoints say plainly that payments aren't set up; nothing pretends to charge.
-import { json, bad, now, first, run, id } from './lib.js';
+import { json, bad, now, first, run, id, encryptText, decryptText, parseJSON } from './lib.js';
+import { founderWebhook } from './founders.js';
 
 const stripe = async (env, path, params) => {
   const r = await fetch('https://api.stripe.com/v1/' + path, { method: 'POST', signal: AbortSignal.timeout(15000), headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params) });
@@ -16,7 +17,8 @@ const stripe = async (env, path, params) => {
   if (!r.ok) throw new Error(j.error?.message || `Stripe error ${r.status}`);
   return j;
 };
-const ready = env => !!(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_ID);
+const ready = env => !!env.STRIPE_SECRET_KEY;
+const PLUS_LINE = env => env.STRIPE_PRICE_ID ? { 'line_items[0][price]': env.STRIPE_PRICE_ID } : { 'line_items[0][price_data][currency]': 'usd', 'line_items[0][price_data][unit_amount]': '999', 'line_items[0][price_data][recurring][interval]': 'month', 'line_items[0][price_data][product_data][name]': 'Orion Plus: a second Orion' };
 const NOT_READY = 'Payments are not set up on this Orion server yet, so nothing can be charged. Your free Orion keeps working.';
 
 export async function billingApi(env, req, p, m, body, u) {
@@ -25,10 +27,11 @@ export async function billingApi(env, req, p, m, body, u) {
     return json({ available: ready(env), plan: 'Orion Plus', price: 9.99, currency: 'usd', interval: 'month', renews: 'Renews every month until you cancel. Cancel anytime; you keep Plus until the end of the paid month.', subscription: s || null, plus: await hasPlus(env, u.id) });
   }
   if (p === '/api/billing/checkout' && m === 'POST') {
+    await ensureWebhook(env);
     if (!ready(env)) bad(NOT_READY, 503);
     if (await hasPlus(env, u.id)) bad('You already have Orion Plus. Manage it from Orion Plus in the menu.', 409);
     const base = env.APP_URL.replace(/\/$/, '');
-    const params = { mode: 'subscription', 'line_items[0][price]': env.STRIPE_PRICE_ID, 'line_items[0][quantity]': '1', client_reference_id: u.id, 'metadata[user_id]': u.id, 'subscription_data[metadata][user_id]': u.id,
+    const params = { mode: 'subscription', ...PLUS_LINE(env), 'line_items[0][quantity]': '1', client_reference_id: u.id, 'metadata[user_id]': u.id, 'subscription_data[metadata][user_id]': u.id,
       success_url: `${base}/#second?paid=1`, cancel_url: `${base}/#second?canceled=1`, allow_promotion_codes: 'false' };
     if (u.email) params.customer_email = u.email;
     const s = await stripe(env, 'checkout/sessions', params);
@@ -44,13 +47,35 @@ export async function billingApi(env, req, p, m, body, u) {
   return null;
 }
 
+/* Stripe tells Orion about payments through a webhook. If STRIPE_WEBHOOK_SECRET isn't set, Orion creates the webhook
+   in your Stripe account itself (the first time payments are used) and keeps its signing secret encrypted in the database. */
+const EVENTS = ['checkout.session.completed', 'customer.subscription.created', 'customer.subscription.updated', 'customer.subscription.deleted', 'invoice.payment_failed', 'charge.refunded'];
+async function whsec(env) {
+  if (env.STRIPE_WEBHOOK_SECRET) return env.STRIPE_WEBHOOK_SECRET;
+  const r = await first(env.DB, `SELECT value FROM site_content WHERE key='stripe_webhook'`);
+  if (!r) return null; try { return await decryptText(env, parseJSON(r.value, {}).secret); } catch { return null; }
+}
+export async function ensureWebhook(env) {
+  if (!env.STRIPE_SECRET_KEY || env.STRIPE_WEBHOOK_SECRET || !env.APP_URL) return;
+  if (await first(env.DB, `SELECT 1 FROM site_content WHERE key='stripe_webhook'`)) return;
+  const claim = await run(env.DB, `INSERT INTO site_content(key,value) VALUES('stripe_webhook_lock',?) ON CONFLICT(key) DO NOTHING`, now()); if (!claim.meta?.changes) return;
+  try {
+    const url = env.APP_URL.replace(/\/$/, '') + '/api/billing/webhook', body = new URLSearchParams({ url, description: 'Orion payments (Orion Plus and Founding Supporters)', 'metadata[app]': 'orion' });
+    EVENTS.forEach((e, i) => body.append(`enabled_events[${i}]`, e));
+    const r = await fetch('https://api.stripe.com/v1/webhook_endpoints', { method: 'POST', signal: AbortSignal.timeout(15000), headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body });
+    const j = await r.json().catch(() => ({})); if (!r.ok || !j.secret) throw new Error(j.error?.message || 'Stripe webhook not created');
+    await run(env.DB, `INSERT INTO site_content(key,value) VALUES('stripe_webhook',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, JSON.stringify({ id: j.id, url, secret: await encryptText(env, j.secret) }));
+  } catch (e) { console.error('stripe webhook setup', e.message); await run(env.DB, `DELETE FROM site_content WHERE key='stripe_webhook_lock'`); }
+}
+
 // Stripe signature: header "t=TIMESTAMP,v1=HEX"; HMAC-SHA256 over `${t}.${rawBody}` with the webhook secret.
 async function verify(env, raw, header) {
-  if (!env.STRIPE_WEBHOOK_SECRET || !header) return false;
+  const secret = await whsec(env);
+  if (!secret || !header) return false;
   const parts = Object.fromEntries(header.split(',').map(x => x.split('=')).filter(x => x.length === 2).map(([k, v]) => [k, v]));
   const sigs = header.split(',').filter(x => x.startsWith('v1=')).map(x => x.slice(3)), t = Number(parts.t);
   if (!t || Math.abs(Date.now() / 1000 - t) > 300 || !sigs.length) return false;
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.STRIPE_WEBHOOK_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const mac = [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${t}.${raw}`)))].map(b => b.toString(16).padStart(2, '0')).join('');
   return sigs.some(s => s.length === mac.length && [...s].reduce((d, c, i) => d | (c.charCodeAt(0) ^ mac.charCodeAt(i)), 0) === 0);
 }
@@ -60,6 +85,7 @@ export async function billingWebhook(env, req) {
   const raw = await req.text();
   if (!(await verify(env, raw, req.headers.get('stripe-signature')))) return json({ error: 'Bad signature' }, 400);
   const ev = JSON.parse(raw), o = ev.data?.object || {};
+  if (await founderWebhook(env, ev)) return json({ ok: true });              // one-time Founding Supporter contributions
   if (ev.type === 'checkout.session.completed' && o.mode === 'subscription') {
     const uid = o.client_reference_id || o.metadata?.user_id; if (!uid || !(await first(env.DB, `SELECT 1 FROM users WHERE id=?`, uid))) return json({ ok: true, ignored: 'unknown user' });
     await run(env.DB, `INSERT INTO subscriptions(id,user_id,stripe_subscription_id,stripe_customer_id,status,price_cents) VALUES(?,?,?,?, 'active',999)
