@@ -3236,3 +3236,28 @@ form.admx-card{max-width:400px;margin:40px auto}
 .admx-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:#CBD5E1}.admx-dot.ok{background:#16A34A}.admx-dot.bad{background:#DC2626}
 .admx-cfg{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:14px}
 .admx-tip{margin-top:16px}
+/* ===================== v60: cleaner chat + voice controls ===================== */
+/* "Orion noticed" is gone */
+.ins{display:none!important}
+/* never drag sideways; long words wrap */
+html,body{max-width:100%;overflow-x:hidden}
+.convo,.msgs,.chat,.mj,.mu{max-width:100%;overflow-x:hidden}
+.msgs{touch-action:pan-y;-webkit-mask:none!important;mask:none!important;overscroll-behavior-x:none}
+.bub,.dmsg,.mj p,.mu p{overflow-wrap:anywhere;word-break:normal}
+@media (max-width:760px){.dmsg{max-width:100%}.mj .bub{max-width:calc(100vw - 92px)}.sugs,.chips{overflow-x:auto;overscroll-behavior-x:contain}}
+/* voice controls: aligned, tactile, clear */
+.vm-ctl{display:grid!important;grid-template-columns:repeat(4,auto);justify-content:center;align-items:start;gap:18px 22px}
+.vm-b{display:flex;flex-direction:column;align-items:center;gap:10px;background:none;border:0;padding:0;font:inherit;color:#0F172A;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.vm-b .vm-i{display:grid;place-items:center;width:72px;height:72px;border-radius:50%;background:#EEF2F8;color:#0F172A;transition:transform .15s cubic-bezier(.3,1.6,.5,1),background .2s,color .2s,box-shadow .2s}
+.vm-b em{font-style:normal;font-size:15px;font-weight:700;line-height:1;margin-top:0!important}
+.vm-b:active .vm-i{transform:scale(.9)}
+.vm-b:focus-visible .vm-i{outline:3px solid #93C5FD;outline-offset:3px}
+.vm-main .vm-i{width:72px;height:72px;background:linear-gradient(180deg,#3B82F6,#2563EB);color:#fff;box-shadow:0 8px 20px -6px rgba(37,99,235,.6)}
+.vm-main[data-st="listening"] .vm-i{background:linear-gradient(180deg,#22C55E,#16A34A);box-shadow:0 0 0 0 rgba(34,197,94,.5);animation:vmPulse 1.4s ease-out infinite}
+.vm-main[data-st="speaking"] .vm-i,.vm-main[data-st="thinking"] .vm-i{background:linear-gradient(180deg,#3B82F6,#2563EB)}
+.vm-main[data-st="muted"] .vm-i{background:#CBD5E1;color:#475569;box-shadow:none}
+@keyframes vmPulse{0%{box-shadow:0 0 0 0 rgba(34,197,94,.45)}100%{box-shadow:0 0 0 18px rgba(34,197,94,0)}}
+.vm-b[data-a="vmmute"].on .vm-i{background:#FEE2E2;color:#B91C1C}
+.vm-sp{font-weight:800;font-size:18px}
+.vm-sp.bump{animation:moPop .4s cubic-bezier(.3,1.6,.5,1)}
+@media (max-width:420px){.vm-ctl{gap:14px 14px}.vm-b .vm-i,.vm-main .vm-i{width:64px;height:64px}}

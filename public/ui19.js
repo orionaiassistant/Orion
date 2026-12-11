@@ -70,7 +70,7 @@ brain=(old=>function(a,t,via){const res=old(a,t,via);if(!ONLINE()||(res.acts&&re
  if(res.pid&&/runs on the server/.test(res.r||'')){a.ws.panels=a.ws.panels.filter(p=>p.id!==res.pid);delete res.pid}   // drop the offline placeholder panel; the real answer replaces it
  if(res.pid)return res;
  const id=Math.random().toString(36).slice(2,9),fallback={...res};const hist=a.chat.filter(m=>m.w==='u'||m.w==='j').slice(-9,-1).map(m=>({role:m.w==='u'?'user':'assistant',content:String(m.t||'').slice(0,2000)}));
- API('/api/assist',{method:'POST',body:{text:t,history:hist,mode:typeof SIGM!=='undefined'?SIGM:undefined}}).then(r=>finish(r)).catch(e=>finish({mode:'fail',status:e.status,msg:e.message}));
+ API('/api/assist',{method:'POST',body:{text:t,history:hist,mode:typeof SIGM!=='undefined'?SIGM:undefined,via}}).then(r=>finish(r)).catch(e=>finish({mode:'fail',status:e.status,msg:e.message}));
  function finish(r){const m=a.chat.find(x=>x.t===SRV_MARK+id);if(!m)return;
   if(r.mode!=='model'){const h=r.mode==='fail'&&window.API_ASSIST_ERR?API_ASSIST_ERR(r.status,r.status>=500?'':r.msg):r.mode==='unavailable'?{r:"Orion's AI didn't respond just now. That's usually a brief hiccup on the model service, so try again in a moment. Reminders, notes, checklists and math still work instantly.",opts:['Try again','Make a checklist for today']}:(typeof diagnose==='function'&&diagnose(t))||fallback;
    m.t=h.r;m.opts=h.opts||fallback.opts;m.om='open';if(r.mode==='fail'||r.mode==='unavailable')m.retry=t}
