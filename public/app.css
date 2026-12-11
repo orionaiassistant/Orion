@@ -3600,3 +3600,9 @@ html body .fx .fx-tb button.btn:hover,html body .fx .fx-tb button.btn:focus,html
 .sxj.yr .sxj-n.got .sxj-g{background:linear-gradient(180deg,#C4B5FD,#8B5CF6)}
 .bmk5{border-radius:50%!important;filter:drop-shadow(0 4px 10px rgba(29,63,184,.3))}
 .pl-sent>svg{display:block;margin:0 auto}
+/* ===================== v71: UX review fixes ===================== */
+.ows{position:static!important;display:flex;justify-content:flex-end;margin:0 0 6px}
+@media (max-width:700px){.ows{justify-content:flex-start;margin:4px 0 10px}}
+.tipc{max-width:320px;padding:10px 10px 10px 10px!important;border-radius:16px!important;font-size:13.5px;transition:opacity .3s,transform .3s}
+.tipc.t68-out{opacity:0;transform:translateY(10px)}
+@media(max-width:700px){.tipc{left:auto!important;right:12px!important;max-width:calc(100vw - 24px)!important;bottom:96px!important}}
