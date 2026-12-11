@@ -6,11 +6,11 @@ const RANKS=['Spark','Glimmer','Comet','Meteor','Star','Bright Star','Constellat
 const LINES=['Tiny steps, every day. That\'s the whole trick.','You showed up. That\'s the hard part.','Small and daily beats big and rare.','Future you is cheering right now.','One check-in keeps the streak alive.','Consistency is a superpower. You have it.'];
 function hq(){const D=stData();const ss=(D&&D.streaks)||[];if(!ss.length)return '';
  const total=ss.reduce((s,x)=>s+(x.count||0),0),xp=total*10+ss.filter(x=>x.checkedToday).length*5;
- const lvl=Math.min(RANKS.length,1+Math.floor(Math.sqrt(xp/40))),cur=40*Math.pow(lvl-1,2),nxt=40*Math.pow(lvl,2),pc=lvl>=RANKS.length?100:Math.round((xp-cur)/(nxt-cur)*100);
+ const lvl=1+Math.floor(Math.sqrt(xp/40)),cur=40*Math.pow(lvl-1,2),nxt=40*Math.pow(lvl,2),pc=Math.round((xp-cur)/(nxt-cur)*100);const ROM=['','II','III','IV','V','VI','VII','VIII','IX','X'],rk=l=>l<=RANKS.length?RANKS[l-1]:`North Star ${ROM[Math.min(9,l-RANKS.length)]||l-RANKS.length+1}`;
  const done=ss.filter(x=>x.checkedToday).length,n=ss.length,r=26,C=2*Math.PI*r;
  const best=ss.slice().sort((a,b)=>(b.count||0)-(a.count||0))[0],ms=STAGES.find(s=>s[0]>(best.count||0));
  const line=LINES[new Date().getDate()%LINES.length];
- return `<div class="hq"><div class="hq-lv"><div class="hq-badge"><b>${lvl}</b><em>Level</em></div><div class="hq-x"><span class="hq-rank">${RANKS[lvl-1]}</span><div class="hq-bar"><i style="--p:${pc}%"></i></div><span class="hq-xp">${xp.toLocaleString()} XP${lvl<RANKS.length?` · ${(nxt-xp).toLocaleString()} to ${RANKS[lvl]}`:''}</span></div></div>
+ return `<div class="hq"><div class="hq-lv"><div class="hq-badge"><b>${lvl}</b><em>Level</em></div><div class="hq-x"><span class="hq-rank">${rk(lvl)}</span><div class="hq-bar"><i style="--p:${pc}%"></i></div><span class="hq-xp">${xp.toLocaleString()} XP · ${(nxt-xp).toLocaleString()} to ${rk(lvl+1)}</span></div></div>
   <div class="hq-today"><svg viewBox="0 0 60 60" class="hq-ring"><circle cx="30" cy="30" r="${r}" class="b"/><circle cx="30" cy="30" r="${r}" class="f" style="opacity:${done?1:0}" stroke-dasharray="${(C*done/n).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 30 30)"/></svg><div><b>${done===n?'All done today!':`${done} of ${n} today`}</b><span>${done===n?'Sparky is glowing.':'Check in before midnight.'}</span></div></div>
   ${ms?`<div class="hq-next">${spark('happy',44)}<div><b>${ms[0]-(best.count||0)} day${ms[0]-(best.count||0)===1?'':'s'} to ${ms[1]}</b><span>on “${esc(best.title||'')}”</span></div></div>`:''}
   <p class="hq-say">${ic('sparkle',14)} ${line}</p></div>`}

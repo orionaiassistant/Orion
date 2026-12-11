@@ -2,7 +2,7 @@
    Header: menu, Orion, voice, workspace. First visit: a clean "How can I help today?" with four ideas.
    Composer: attach, message, mic, send. Feedback buttons only on the latest reply. */
 Object.assign(ICP,{wave:'M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4'});
-const START4=[['cal','Plan my week','Help me plan my week'],['target','Focus for today','What should I focus on today?'],['chart','Make a budget','Help me make a monthly budget'],['globe','Research anything','Research the benefits of a morning routine']];
+const START4=[['cal','Plan my week','Help me plan my week'],['target','Focus for today','What should I focus on today?'],['chart','Make a budget','Help me make a monthly budget'],['mail','Email me a reminder','Email me a reminder to call Mom on Sunday at 5 PM']];
 function chatEmpty(a){return !a||!a.chat||a.chat.filter(m=>m.w==='u').length===0}
 msgHTML=(old=>function(a,m,i,last){
  if(i===0&&m&&m.w==='j'){

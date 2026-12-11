@@ -1,6 +1,6 @@
 // Admin Control Center API (/admin/api/*). Separate accounts, sessions and cookie from customers.
 import { voiceLabApi } from './voice.js';
-import { json, bad, str, id, now, addMs, all, first, run, cookies, setCookie, sha256, token, emailOk, parseJSON, limited, clientIp, sendMail,
+import { json, bad, str, id, now, addMs, all, first, run, cookies, setCookie, sha256, token, emailOk, parseJSON, limited, clientIp, sendMail, emailHtml,
   hashPassword, checkPassword, passwordProblems, newTotpSecret, verifyTotp, totpUri } from './lib.js';
 
 const COOKIE = '__Host-orion_admin', SUPER_ONLY = ['ai', 'billing', 'admins', 'security', 'recordings'];
@@ -229,7 +229,7 @@ export async function adminApi(req, env, url) {
   if (p === '/email/test' && m === 'POST') {
     const s = await need(); const from = env.MAIL_FROM || 'Orion <hello@orionaiassistant.com>';
     if (!env.RESEND_API_KEY && !env.EMAIL) return json({ ok: false, detail: 'No email service is set up (RESEND_API_KEY is missing).' });
-    if (env.RESEND_API_KEY) { const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from, to: [s.email], subject: 'Orion admin: test email', text: 'If you can read this, Orion can send email.' }) });
+    if (env.RESEND_API_KEY) { const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from, to: [s.email], subject: 'Orion admin: test email', text: 'If you can read this, Orion can send email.', html: emailHtml(env, { title: 'Test email', intro: 'If you can read this, Orion can send email, with its logo and all.' }) }) });
       const j = await r.json().catch(() => ({})); await audit(s, 'email_test', s.email, { ok: r.ok }); return json({ ok: r.ok, to: s.email, from, detail: r.ok ? 'Sent. Check your inbox (and spam).' : (j.message || ('Resend said ' + r.status)) }); }
     const ok = await sendMail(env, s.email, 'Orion admin: test email', 'If you can read this, Orion can send email.'); return json({ ok, to: s.email, from, detail: ok ? 'Sent.' : 'Sending failed.' });
   }

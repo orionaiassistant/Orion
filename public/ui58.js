@@ -3,6 +3,8 @@
    and the card builds itself piece by piece. Tap a scene to jump to it. Pauses when off screen. */
 (()=>{
 const SC=[
+ {k:'mail',ico:'mail',tab:'Email reminders',ask:'Email me a reminder to pay rent Friday at 9',say:'Done. I\'ll email you Friday at 9:00 AM so it\'s right in your inbox.',
+  card:{t:'Scheduled email',s:'Friday · 9:00 AM · to your inbox',mail:1,rows:[['Fri','Reminder: pay rent','From Orion · 9:00 AM'],['Sun','Call Mom','From Orion · 5:00 PM']],foot:'Lands in your inbox right on time'}},
  {k:'day',ico:'cal',tab:'Plan my Saturday',ask:'Plan a fun, easy Saturday for me',say:'Here\'s a relaxed Saturday with room to breathe. I set a reminder for the morning.',
   card:{t:'Your Saturday',s:'4 plans · reminder at 8:30 AM',rows:[['9:00','Farmers market','Grab coffee on the way'],['11:30','Brunch with Sam','Table for 2 booked'],['2:00','Lake walk','About 45 minutes'],['7:00','Movie night','Popcorn is on the list']],foot:'Reminder set for 8:30 AM'}},
  {k:'trip',ico:'globe',tab:'Weekend trip',ask:'Plan a weekend in San Diego',say:'Two easy days by the water, plus a packing list. I\'ll tick things off as you pack.',

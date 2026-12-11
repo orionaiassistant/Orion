@@ -30,12 +30,14 @@ function draw5(o,now){const el=o.el,cv=o.cv,ctx=o.ctx,rect=el.getBoundingClientR
  const t=NXC.rm?0:now/1000+o.seed,R=W/2,c1=o.c1,c2=o.c2,sm=W<90;
  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,W);ctx.save();ctx.beginPath();ctx.arc(R,R,R,0,Math.PI*2);ctx.clip();
  // body: deep night glass, lit softly from within
- let g=ctx.createRadialGradient(R*.92,R*.86,0,R,R,R*1.02);
- g.addColorStop(0,rgba([22,38,96],1));g.addColorStop(.55,rgba([10,18,52],1));g.addColorStop(1,rgba([3,6,22],1));ctx.fillStyle=g;ctx.fillRect(0,0,W,W);
+ let g=ctx.createRadialGradient(R*.88,R*.8,0,R,R,R*1.06);
+ g.addColorStop(0,rgba(lerp(47,c2[0]*.5,.35)<0?[47,107,255]:[47*0.55+c2[0]*.45,107*0.55+c2[1]*.45,255*0.55+c2[2]*.45],1));g.addColorStop(.48,rgba([29*0.7+c2[0]*.3*.6,63*0.7+c2[1]*.3*.6,184*0.7+c2[2]*.3*.6],1));g.addColorStop(1,rgba([11,23,54],1));ctx.fillStyle=g;ctx.fillRect(0,0,W,W);
  ctx.globalCompositeOperation='lighter';
  // nebula: two very slow, wide washes of the state color
  for(let i=0;i<2;i++){const a=t*.05+i*2.6,x=R+Math.cos(a)*R*.28,y=R+Math.sin(a*.8)*R*.22,s=R*(.95-i*.2);g=ctx.createRadialGradient(x,y,0,x,y,s);
-  g.addColorStop(0,rgba(i?c2:c1,(.16+o.bloom*.12+o.spk*o.lv*.12)*(1-dim*.5)));g.addColorStop(1,rgba(c2,0));ctx.fillStyle=g;ctx.fillRect(0,0,W,W)}
+  g.addColorStop(0,rgba(i?c2:c1,(.26+o.bloom*.12+o.spk*o.lv*.12)*(1-dim*.5)));g.addColorStop(1,rgba(c2,0));ctx.fillStyle=g;ctx.fillRect(0,0,W,W)}
+ // a soft halo along the belt
+ {ctx.save();ctx.translate(R,R);ctx.rotate(-.37);g=ctx.createRadialGradient(0,0,0,0,0,R*.62);g.addColorStop(0,rgba([191,213,255],.32+o.spk*o.lv*.2+o.bloom*.2));g.addColorStop(1,rgba([191,213,255],0));ctx.scale(1,.56);ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,R*.62,0,6.283);ctx.fill();ctx.restore()}
  // view: a slow sway, so the sky feels deep, never spinning
  const yaw=Math.sin(t*.13)*.07+Math.sin(t*.051)*.03,pit=Math.sin(t*.09+1)*.03,cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pit),sp=Math.sin(pit);
  const proj=(x,y,z)=>{const x1=x*cy+z*sy,z1=-x*sy+z*cy,y1=y*cp-z1*sp,z2=y*sp+z1*cp;return [R+x1*R*1.02,R+y1*R*1.02,z2]};
@@ -59,9 +61,8 @@ function draw5(o,now){const el=o.el,cv=o.cv,ctx=o.ctx,rect=el.getBoundingClientR
   if(!sm&&(belt||m>1.2)){const L=rr*(2.2+lit*1.6);ctx.strokeStyle=rgba([255,255,255],(.12+lit*.22)*base);ctx.lineWidth=Math.max(.6,R*.004);ctx.beginPath();ctx.moveTo(p[0]-L,p[1]);ctx.lineTo(p[0]+L,p[1]);ctx.moveTo(p[0],p[1]-L);ctx.lineTo(p[0],p[1]+L);ctx.stroke()}}
  ctx.globalCompositeOperation='source-over';
  // glass: depth at the edge, a soft window highlight, a clean rim
- g=ctx.createRadialGradient(R,R,R*.68,R,R,R);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(1,3,14,.6)');ctx.fillStyle=g;ctx.fillRect(0,0,W,W);
- g=ctx.createLinearGradient(0,0,0,R*.9);g.addColorStop(0,'rgba(255,255,255,.07)');g.addColorStop(1,'rgba(255,255,255,0)');
- ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(R*.86,R*.42,R*.62,R*.34,-.35,0,6.283);ctx.fill();
+ g=ctx.createRadialGradient(R,R,R*.68,R,R,R);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(4,10,40,.45)');ctx.fillStyle=g;ctx.fillRect(0,0,W,W);
+ ctx.beginPath();ctx.arc(R,R,R*.8,Math.PI*1.08,Math.PI*1.46);ctx.lineWidth=R*.05;ctx.lineCap='round';ctx.strokeStyle='rgba(255,255,255,.2)';ctx.stroke();
  ctx.restore();
  ctx.beginPath();ctx.arc(R,R,R-Math.max(.5,R*.008),0,6.283);ctx.lineWidth=Math.max(1,R*.016);
  g=ctx.createLinearGradient(0,0,W,W);g.addColorStop(0,rgba([200,220,255],.55));g.addColorStop(.5,rgba(c1,.18));g.addColorStop(1,rgba(c2,.4));ctx.strokeStyle=g;ctx.stroke()}

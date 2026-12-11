@@ -83,15 +83,42 @@ export async function limited(env, key, max, windowMs) {
   await run(env.DB, `INSERT INTO rate_hits(k,at) VALUES(?,?)`, key, t); return false;
 }
 
-export async function sendMail(env, to, subject, text) {
+const escH = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/* Orion's email look: the logo at the top, a clean white card, one clear button, a quiet footer. */
+export function emailHtml(env, { title, intro = '', blocks = '', cta = null, footer = '' }) {
+  const app = env.APP_URL || 'https://orionaiassistant.com', logo = `${app}/email-logo.png`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escH(title)}</title></head>
+<body style="margin:0;padding:0;background:#F3F6FC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,Helvetica,Arial,sans-serif;color:#0F172A">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F3F6FC;padding:28px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px">
+<tr><td align="center" style="padding:6px 0 18px"><a href="${app}" style="text-decoration:none;color:#0F172A"><img src="${logo}" width="52" height="52" alt="Orion" style="display:block;border:0;border-radius:50%;margin:0 auto 8px"><span style="font-size:18px;font-weight:700;letter-spacing:-.01em;color:#0F172A">Orion</span></a></td></tr>
+<tr><td style="background:#ffffff;border-radius:20px;padding:32px 28px;border:1px solid #E6EAF2">
+<h1 style="margin:0 0 12px;font-size:24px;line-height:1.25;letter-spacing:-.02em;color:#0F172A">${escH(title)}</h1>
+${intro ? `<p style="margin:0 0 18px;font-size:16px;line-height:1.6;color:#334155">${intro}</p>` : ''}
+${cta ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 22px"><tr><td style="border-radius:999px;background:#2563EB"><a href="${escH(cta.url)}" style="display:inline-block;padding:14px 26px;font-size:16px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:999px">${escH(cta.label)}</a></td></tr></table>` : ''}
+${blocks}
+</td></tr>
+<tr><td align="center" style="padding:18px 12px 0;font-size:12.5px;line-height:1.6;color:#64748B">${footer || 'You got this email because of your Orion account.'}<br><a href="${app}" style="color:#2563EB;text-decoration:none">orionaiassistant.com</a></td></tr>
+</table></td></tr></table></body></html>`;
+}
+/* plain text becomes the same branded email: paragraphs, links, and the first link as the button */
+function textToHtml(env, subject, text) {
+  const urls = String(text).match(/https?:\/\/\S+/g) || [], first = urls[0];
+  const paras = String(text).split(/\n{2,}/).map(p => p.trim()).filter(Boolean).filter(p => !(first && p === first))
+    .map(p => `<p style="margin:0 0 14px;font-size:15.5px;line-height:1.6;color:#334155">${escH(p).replace(/\n/g, '<br>').replace(/https?:\/\/[^\s<]+/g, u => u === first ? '' : `<a href="${u}" style="color:#2563EB">${u}</a>`)}</p>`).join('');
+  const label = /sign-?in/i.test(subject) ? 'Sign in to Orion' : /password|invite/i.test(subject) ? 'Set your password' : /idea|shipped/i.test(subject) ? 'See what\'s new' : 'Open Orion';
+  return emailHtml(env, { title: subject.replace(/^Orion:\s*/, ''), blocks: paras, cta: first ? { label, url: first.replace(/[).,]+$/, '') } : null });
+}
+export async function sendMail(env, to, subject, text, html) {
   // 1) Cloudflare Email Service (the EMAIL binding): free to verified addresses, 3,000 a month included on Workers Paid.
   // 2) Resend: free for 3,000 a month (100 a day). Set RESEND_API_KEY.
   const from = env.MAIL_FROM || 'Orion <hello@orionaiassistant.com>';
+  const body = html || textToHtml(env, subject, text);
   if (env.EMAIL?.send) {
-    try { const m = from.match(/^(.*?)\s*<([^>]+)>$/); await env.EMAIL.send({ to, from: m ? { name: m[1] || 'Orion', email: m[2] } : from, subject, text }); return true; }
+    try { const m = from.match(/^(.*?)\s*<([^>]+)>$/); await env.EMAIL.send({ to, from: m ? { name: m[1] || 'Orion', email: m[2] } : from, subject, text, html: body }); return true; }
     catch (e) { console.warn('cloudflare email', e.code || e.message); }
   }
   if (!env.RESEND_API_KEY) { console.warn('Email not configured:', subject); return false; }
-  const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from, to: [to], subject, text }) });
+  const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from, to: [to], subject, text, html: body, reply_to: env.SUPPORT_EMAIL || undefined }) });
   if (!r.ok) console.error('email', r.status, (await r.text()).slice(0, 200)); return r.ok;
 }

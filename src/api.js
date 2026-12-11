@@ -1,5 +1,5 @@
 // Routes for people using Orion. No sign-up is required: the first visit creates a private account tied to the browser.
-import { json, bad, str, id, now, addMs, all, first, run, cookies, setCookie, sha256, token, emailOk, parseJSON, limited, ipHash, clientIp, sendMail, encryptText, HttpError } from './lib.js';
+import { json, bad, str, id, now, addMs, all, first, run, cookies, setCookie, sha256, token, emailOk, parseJSON, limited, ipHash, clientIp, sendMail, emailHtml, encryptText, HttpError } from './lib.js';
 import { TOOLS, TOOL, availableTools, permissionsFor, useTool, execute, log, defaultMode } from './tools.js';
 import { chat, SYSTEM, modeGuide } from './ai.js';
 import { aiApi, route as aiRoute, aiPrefs } from './providers.js';
@@ -54,7 +54,15 @@ export async function userApi(req, env, url, ctx) {
       const email = str(body.email, 160).toLowerCase(); if (!emailOk(email)) bad("That email doesn't look right.");
       if (await limited(env, 'signin:' + email, 5, 3600e3)) bad('Too many links sent. Try again later.', 429);
       const t = token(); await run(env.DB, `INSERT INTO pairing_codes(code_hash,user_id,kind,expires_at) VALUES(?,?,?,?)`, await sha256(t), uid, 'email:' + email, addMs(20 * 60e3));
-      await sendMail(env, email, 'Your Orion sign-in link', `Open this link within 20 minutes to use Orion on this device too:\n${env.APP_URL}/api/signin/verify?t=${t}\n\nIf you didn't ask for this, ignore this email.`);
+      const link = `${env.APP_URL}/api/signin/verify?t=${t}`;
+      if (body.welcome) {
+        const name = str(body.name, 80).trim(); if (name) await run(env.DB, `UPDATE users SET name=coalesce(name,?) WHERE id=?`, name, uid);
+        const cl = parseJSON((await first(env.DB, `SELECT value FROM site_content WHERE key='climate'`))?.value, null);
+        const w = welcomeEmail(env, { name, link, climate: !!(cl && cl.on) });
+        await sendMail(env, email, w.subject, w.text, w.html);
+        return json({ ok: true, message: 'Welcome! Check your email to confirm it.' });
+      }
+      await sendMail(env, email, 'Your Orion sign-in link', `Open this link within 20 minutes to sign in to Orion on this device:\n${link}\n\nIf you didn't ask for this, you can ignore this email.`);
       return json({ ok: true, message: 'Check your email for a sign-in link.' });
     }
     // ---- tools and permissions ----
@@ -303,4 +311,21 @@ export async function deviceApi(req, env, url) {
   }
   if (p === '/api/device/heartbeat' && req.method === 'POST') { await run(env.DB, `UPDATE devices SET last_seen=? WHERE id=?`, now(), d.id); return json({ ok: true, stop: stopped }); }
   bad('Not found', 404);
+}
+
+/* the welcome email: what Orion does, how to start, and that you stay in charge */
+export function welcomeEmail(env, { name = '', link, climate = false }) {
+  const app = env.APP_URL || 'https://orionaiassistant.com', hi = name ? `Hi ${name.split(/\s+/)[0]},` : 'Hi there,';
+  const feats = [['Emails you reminders', 'Say "Email me a reminder to pay rent on Friday" and it lands in your inbox right on time.'], ['Plans your day', 'Ask "What should I focus on today?" and get a short, doable list.'], ['Remembers what matters', 'Birthdays, preferences, ideas. You can see, fix or delete anything it remembers.'], ['Researches anything', 'Clear answers with the key points first, and sources when it matters.'], ['Talks with you', 'Tap Talk and speak naturally. Orion answers out loud, and you can interrupt anytime.'], ['Builds as you talk', 'Plans, checklists, budgets and charts appear in your workspace.'], ['Keeps you going', 'Daily streaks with Sparky, shields for busy days, and friends to cheer you on.']];
+  const tries = ['Email me a reminder to call Mom Sunday at 5', 'What should I focus on today?', 'Plan my week', 'Help me save $1,000 by June'];
+  const row = (t, d) => `<tr><td style="padding:0 0 14px;vertical-align:top;width:28px"><div style="width:20px;height:20px;border-radius:50%;background:#DBEAFE;color:#1D4ED8;font-size:12px;font-weight:700;line-height:20px;text-align:center">&#10003;</div></td><td style="padding:0 0 14px"><b style="font-size:15px;color:#0F172A">${t}</b><br><span style="font-size:14.5px;line-height:1.5;color:#475569">${d}</span></td></tr>`;
+  const h2 = t => `<h2 style="margin:24px 0 12px;font-size:16px;color:#0F172A">${t}</h2>`;
+  const blocks = `${h2('What Orion can do')}<table role="presentation" cellpadding="0" cellspacing="0" width="100%">${feats.map(f => row(f[0], f[1])).join('')}</table>
+${h2('Try saying')}<p style="margin:0">${tries.map(t => `<span style="display:inline-block;margin:0 6px 8px 0;padding:8px 12px;border-radius:999px;background:#F1F5F9;font-size:14px;color:#0F172A">"${t}"</span>`).join('')}</p>
+${h2('You stay in charge')}<p style="margin:0 0 10px;font-size:14.5px;line-height:1.6;color:#475569">Orion always asks before it sends, buys or deletes anything. Your conversations and memories are yours, and you can pause or delete them anytime.</p>
+${h2('Plans')}<p style="margin:0 0 10px;font-size:14.5px;line-height:1.6;color:#475569"><b style="color:#0F172A">Free:</b> your own Orion, no credit card. <b style="color:#0F172A">Orion Plus ($9.99/month):</b> a second Orion that teams up with the first. <b style="color:#0F172A">Founders:</b> a one-time contribution for a badge that stays next to your name.${climate ? ' And 1% of what Orion earns goes to permanent carbon removal.' : ''}</p>
+<p style="margin:22px 0 0;font-size:14.5px;line-height:1.6;color:#475569">Got an idea or need help? Share it anytime at <a href="${app}/#ideas" style="color:#2563EB">Suggest a feature</a>.<br><br>Welcome aboard,<br><b style="color:#0F172A">The Orion team</b></p>`;
+  const html = emailHtml(env, { title: 'Welcome to Orion', intro: `${hi} your personal assistant is ready. Confirm your email so your Orion stays safe and follows you to any device.`, cta: { label: 'Confirm my email', url: link }, blocks, footer: 'The confirm button works for 20 minutes. If it expires, sign in again to get a new one.' });
+  const text = `${hi}\n\nWelcome to Orion. Confirm your email (link works for 20 minutes):\n${link}\n\nWhat Orion can do:\n${feats.map(f => `- ${f[0]}: ${f[1]}`).join('\n')}\n\nTry saying: ${tries.map(t => `"${t}"`).join(', ')}\n\nYou stay in charge: Orion always asks before it sends, buys or deletes anything.\n\nIdeas or questions? ${app}/#ideas\n\nThe Orion team\n${app}`;
+  return { subject: 'Welcome to Orion', html, text };
 }
