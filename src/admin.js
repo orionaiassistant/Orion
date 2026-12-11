@@ -163,7 +163,7 @@ export async function adminApi(req, env, url) {
   }
   mt = p.match(/^\/content\/([\w]+)$/);
   if (mt && m === 'PUT') {
-    const s = await need(); if (!['announcement', 'maintenance', 'hero_sub', 'roadmap_note', 'pricing_note', 'faqs', 'features'].includes(mt[1])) bad('Unknown content key');
+    const s = await need(); if (!['announcement', 'maintenance', 'hero_sub', 'roadmap_note', 'pricing_note', 'faqs', 'features', 'climate'].includes(mt[1])) bad('Unknown content key');
     const v = JSON.stringify(body.value ?? null); if (v.length > 20000) bad('Too long');
     await run(env.DB, `INSERT INTO site_content(key,value,updated_by) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=?,updated_by=excluded.updated_by`, mt[1], v, s.id, now()); await audit(s, 'content_updated', mt[1]); return json({ ok: true });
   }
@@ -225,7 +225,7 @@ export async function adminApi(req, env, url) {
       first(env.DB, `SELECT coalesce(sum(shields),0) n FROM streak_members WHERE status='active'`)]);
     return json({ ...tot, today: (days.find(d => d.day === today) || { n: 0 }).n, days, categories: cats, top, shieldsHeld: shields.n });
   }
-  if (p === '/content' && m === 'GET') { await need(); return json(Object.fromEntries((await all(env.DB, `SELECT key,value,updated_at FROM site_content WHERE key IN ('announcement','maintenance','hero_sub','roadmap_note','pricing_note','faqs','features')`)).map(r => [r.key, { value: parseJSON(r.value, null), updated_at: r.updated_at }]))); }
+  if (p === '/content' && m === 'GET') { await need(); return json(Object.fromEntries((await all(env.DB, `SELECT key,value,updated_at FROM site_content WHERE key IN ('announcement','maintenance','hero_sub','roadmap_note','pricing_note','faqs','features','climate')`)).map(r => [r.key, { value: parseJSON(r.value, null), updated_at: r.updated_at }]))); }
   if (p === '/email/test' && m === 'POST') {
     const s = await need(); const from = env.MAIL_FROM || 'Orion <hello@orionaiassistant.com>';
     if (!env.RESEND_API_KEY && !env.EMAIL) return json({ ok: false, detail: 'No email service is set up (RESEND_API_KEY is missing).' });
