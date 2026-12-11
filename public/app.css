@@ -3539,3 +3539,19 @@ html body .fx .fx-tb button.btn:hover,html body .fx .fx-tb button.btn:focus,html
 .ax-ks:has(> :nth-child(4):last-child){grid-template-columns:repeat(4,1fr)}
 @media (max-width:980px){.ax-ks:has(> :nth-child(4):last-child){grid-template-columns:1fr 1fr}}
 .ax-card .ax-note{display:flex;gap:8px;align-items:flex-start;margin-top:12px}.ax-card>.btn,.ax-card>p+.btn{margin-top:4px}
+/* ===================== v68: Streak HQ and landing flow ===================== */
+.hq{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:12px;margin:0 0 16px;padding:16px;border-radius:24px;background:linear-gradient(135deg,#1E1B4B,#312E81 55%,#4338CA);color:#fff;box-shadow:0 18px 40px -22px rgba(49,46,129,.7)}
+.hq>div{display:flex;align-items:center;gap:12px;padding:12px;border-radius:18px;background:rgba(255,255,255,.08)}
+.hq-badge{width:62px;height:62px;flex:none;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(180deg,#FFD25E,#FFB020);color:#7C2D12;box-shadow:0 3px 0 #D97706;transform:rotate(-4deg)}
+.hq-badge b{font:800 26px/1 var(--fd)}.hq-badge em{font-style:normal;font:800 10px var(--f);text-transform:uppercase;letter-spacing:.06em}
+.hq-x{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}.hq-rank{font:800 18px var(--fd)}
+.hq-bar{height:12px;border-radius:99px;background:rgba(255,255,255,.18);overflow:hidden}.hq-bar i{display:block;height:100%;width:var(--p);border-radius:99px;background:linear-gradient(90deg,#FDE68A,#F59E0B);box-shadow:inset 0 -2px 0 rgba(0,0,0,.12);animation:hqfill 1.2s cubic-bezier(.2,.8,.2,1)}
+@keyframes hqfill{from{width:0}}
+.hq-xp{font-size:12.5px;color:#C7D2FE;font-weight:600}
+.hq-ring{width:58px;height:58px;flex:none}.hq-ring circle{fill:none;stroke-width:7}.hq-ring .b{stroke:rgba(255,255,255,.18)}.hq-ring .f{stroke:#4ADE80;stroke-linecap:round;transition:stroke-dasharray .8s}
+.hq-today b,.hq-next b{display:block;font:800 15px var(--f)}.hq-today span,.hq-next span{font-size:12.5px;color:#C7D2FE}
+.hq-next svg,.hq-next>span:first-child{flex:none}
+.hq-say{grid-column:1/-1;margin:2px 4px 0;font-size:13.5px;color:#E0E7FF;display:flex;align-items:center;gap:8px}.hq-say svg{color:#FDE68A}
+@media (max-width:760px){.hq{grid-template-columns:1fr;padding:12px;gap:8px}}
+.lfaq{padding:64px 0!important;background:#fff}.lf-faq{max-width:760px;margin:24px auto 0}
+.lmid-cta{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:32px}.lmid-cta span{font-size:13.5px;color:#64748B}

@@ -17,8 +17,8 @@ function landingTidy(){if(!onLanding())return;const root=document.getElementById
  const steps=document.querySelector('.lfin .finsteps'),hero=document.querySelector('.lhero');
  if(steps&&hero&&!document.getElementById('how2')){const s=document.createElement('section');s.className='band lhow2';s.id='how2';const w=document.createElement('div');w.className='wrap';w.appendChild(steps);s.appendChild(w);hero.after(s)}
  // order: features, examples, voice, streaks, plus, founders, final
- const order=['features','demo','voice','streaks','second','founders'].map(id=>document.getElementById(id)).filter(Boolean);
- let at=document.getElementById('how2')||hero;
+ const order=['demo','how2','features','voice','streaks','second','founders'].map(id=>document.getElementById(id)).filter(Boolean);
+ let at=hero;
  order.forEach(sec=>{const extra=sec.id==='streaks'?sec.nextElementSibling:null;at.after(sec);at=sec;if(extra&&!extra.matches('section.band,.lfin')){sec.after(extra);at=extra}});
  document.querySelectorAll('.ft-wall').forEach(e=>e.remove());
  root.dataset.l56=String(root.childElementCount)+location.hash}
