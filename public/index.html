@@ -18,72 +18,88 @@
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Orion","applicationCategory":"ProductivityApplication","operatingSystem":"Web","offers":[{"@type":"Offer","price":"0","priceCurrency":"USD","name":"Orion"},{"@type":"Offer","price":"9.99","priceCurrency":"USD","name":"Orion Plus"}]}</script>
 <link rel="preload" href="fonts/InterDisplay-Bold.woff" as="font" type="font/woff" crossorigin>
 <link rel="preload" href="fonts/Inter-Regular.woff" as="font" type="font/woff" crossorigin>
-<style>html.boot #root{visibility:hidden}#boot{display:none}html.boot #boot{display:grid;position:fixed;inset:0;place-items:center;background:#fff;z-index:9999}#boot i{width:56px;height:56px;border-radius:16px;background:radial-gradient(circle at 50% 45%,#93C5FD 0,#2563EB 30%,#0B1B4D 70%);box-shadow:0 12px 30px -8px rgba(37,99,235,.5);animation:bootp 1.2s ease-in-out infinite}@keyframes bootp{50%{transform:scale(.92);opacity:.8}}</style><script>setTimeout(function(){document.documentElement.classList.remove("boot")},8000)</script>
-<link rel="stylesheet" href="app.css?v=6963292">
+<style>
+#boot{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;background:radial-gradient(120% 80% at 50% 40%,#F5F8FF 0,#fff 60%);transition:opacity .55s ease,visibility .55s;pointer-events:none}
+html:not(.boot) #boot{opacity:0;visibility:hidden}
+#boot .bo{display:flex;flex-direction:column;align-items:center;gap:18px;transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+html:not(.boot) #boot .bo{transform:scale(1.25) translateY(-10px)}
+#boot .bs{position:relative;width:92px;height:92px;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 50% 50%,#fff 0,#BFDBFE 9%,#3B82F6 26%,#1E3A8A 52%,#060A20 78%);box-shadow:0 18px 50px -12px rgba(37,99,235,.55),0 0 0 1px rgba(147,197,253,.35);animation:bob 2.4s ease-in-out infinite}
+#boot .bs:before{content:"";position:absolute;inset:-30%;background:conic-gradient(from 0deg,transparent 0,rgba(129,140,248,.55) 18%,transparent 34%,rgba(56,189,248,.5) 58%,transparent 76%);filter:blur(10px);mix-blend-mode:screen;animation:spin 3.2s linear infinite}
+#boot .bs:after{content:"";position:absolute;left:18%;top:12%;width:42%;height:24%;border-radius:50%;background:radial-gradient(rgba(255,255,255,.45),transparent 70%);transform:rotate(-30deg)}
+#boot b{font:700 22px/1 "Inter Display",Inter,system-ui,sans-serif;letter-spacing:-.02em;color:#0F172A;opacity:.9}
+#boot .bl{width:120px;height:3px;border-radius:9px;background:#E2E8F0;overflow:hidden}#boot .bl i{display:block;width:40%;height:100%;border-radius:9px;background:linear-gradient(90deg,#60A5FA,#4F46E5);animation:load 1.1s ease-in-out infinite}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes bob{50%{transform:scale(.95)}}@keyframes load{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
+html.boot #root{visibility:hidden}
+#root{transition:opacity .6s ease .1s,transform .6s cubic-bezier(.2,.8,.2,1) .1s}
+html.boot #root{opacity:0;transform:translateY(8px)}
+@media (prefers-reduced-motion:reduce){#boot .bs,#boot .bs:before,#boot .bl i{animation:none}#root,#boot,#boot .bo{transition:none}}
+</style><script>setTimeout(function(){document.documentElement.classList.remove("boot")},8000)</script>
+<link rel="stylesheet" href="app.css?v=6964125">
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 <link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="icon" href="favicon-32.png" sizes="32x32"><link rel="apple-touch-icon" href="apple-touch-icon.png"><link rel="manifest" href="site.webmanifest"></head>
 <body>
-<div id="boot" aria-label="Loading Orion"><i></i></div>
-<div id="root"><p style="padding:40px;font-family:system-ui,sans-serif;color:#5f6579">Loading Orion…</p></div>
+<div id="boot" role="status" aria-label="Loading Orion"><div class="bo"><span class="bs"></span><b>Orion</b><span class="bl"><i></i></span></div></div>
+<div id="root"></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <script>/* Orion server address, e.g. "https://api.orionaiassistant.com". Leave empty for the preview. */window.ORION_API="";/* ad pixels: paste IDs to turn them on */window.ORION_PIXELS={meta:"",tiktok:""};window.__H0=location.hash;</script>
-<script src="legacy.js?v=6963292"></script>
-<script src="ui.js?v=6963292"></script>
-<script src="ui2.js?v=6963292"></script>
-<script src="ui3.js?v=6963292"></script>
-<script src="ui4.js?v=6963292"></script>
-<script src="ui5.js?v=6963292"></script>
-<script src="ui6.js?v=6963292"></script>
-<script src="ui7.js?v=6963292"></script>
-<script src="ui8.js?v=6963292"></script>
-<script src="ui9.js?v=6963292"></script>
-<script src="ui10.js?v=6963292"></script>
-<script src="ui11.js?v=6963292"></script>
-<script src="ui12.js?v=6963292"></script>
-<script src="ui13.js?v=6963292"></script>
-<script src="ui14.js?v=6963292"></script>
-<script src="ui15.js?v=6963292"></script>
-<script src="ui16.js?v=6963292"></script>
-<script src="ui17.js?v=6963292"></script>
-<script src="ui18.js?v=6963292"></script>
-<script src="ui19.js?v=6963292"></script>
-<script src="ui20.js?v=6963292"></script>
-<script src="ui21.js?v=6963292"></script>
-<script src="ui22.js?v=6963292"></script>
-<script src="ui23.js?v=6963292"></script>
-<script src="ui24.js?v=6963292"></script>
-<script src="ui25.js?v=6963292"></script>
-<script src="ui26.js?v=6963292"></script>
-<script src="ui27.js?v=6963292"></script>
-<script src="ui28.js?v=6963292"></script>
-<script src="ui29.js?v=6963292"></script>
-<script src="ui30.js?v=6963292"></script>
-<script src="ui31.js?v=6963292"></script>
-<script src="ui32.js?v=6963292"></script>
-<script src="ui33.js?v=6963292"></script>
-<script src="ui34.js?v=6963292"></script>
-<script src="ui35.js?v=6963292"></script>
-<script src="ui36.js?v=6963292"></script>
-<script src="ui37.js?v=6963292"></script>
-<script src="ui38.js?v=6963292"></script>
-<script src="ui39.js?v=6963292"></script>
-<script src="ui40.js?v=6963292"></script>
-<script src="ui41.js?v=6963292"></script>
-<script src="ui42.js?v=6963292"></script>
-<script src="ui43.js?v=6963292"></script>
-<script src="ui44.js?v=6963292"></script>
-<script src="ui45.js?v=6963292"></script>
-<script src="ui46.js?v=6963292"></script>
-<script src="ui47.js?v=6963292"></script>
-<script src="ui48.js?v=6963292"></script>
-<script src="ui49.js?v=6963292"></script>
-<script src="ui50.js?v=6963292"></script>
-<script src="ui51.js?v=6963292"></script>
-<script src="ui52.js?v=6963292"></script>
-<script src="ui53.js?v=6963292"></script>
-<script src="ui54.js?v=6963292"></script>
-<script src="ui55.js?v=6963292"></script>
-<script src="ui56.js?v=6963292"></script>
-<script>requestAnimationFrame(function(){document.documentElement.classList.remove("boot")})</script>
+<script src="legacy.js?v=6964125"></script>
+<script src="ui.js?v=6964125"></script>
+<script src="ui2.js?v=6964125"></script>
+<script src="ui3.js?v=6964125"></script>
+<script src="ui4.js?v=6964125"></script>
+<script src="ui5.js?v=6964125"></script>
+<script src="ui6.js?v=6964125"></script>
+<script src="ui7.js?v=6964125"></script>
+<script src="ui8.js?v=6964125"></script>
+<script src="ui9.js?v=6964125"></script>
+<script src="ui10.js?v=6964125"></script>
+<script src="ui11.js?v=6964125"></script>
+<script src="ui12.js?v=6964125"></script>
+<script src="ui13.js?v=6964125"></script>
+<script src="ui14.js?v=6964125"></script>
+<script src="ui15.js?v=6964125"></script>
+<script src="ui16.js?v=6964125"></script>
+<script src="ui17.js?v=6964125"></script>
+<script src="ui18.js?v=6964125"></script>
+<script src="ui19.js?v=6964125"></script>
+<script src="ui20.js?v=6964125"></script>
+<script src="ui21.js?v=6964125"></script>
+<script src="ui22.js?v=6964125"></script>
+<script src="ui23.js?v=6964125"></script>
+<script src="ui24.js?v=6964125"></script>
+<script src="ui25.js?v=6964125"></script>
+<script src="ui26.js?v=6964125"></script>
+<script src="ui27.js?v=6964125"></script>
+<script src="ui28.js?v=6964125"></script>
+<script src="ui29.js?v=6964125"></script>
+<script src="ui30.js?v=6964125"></script>
+<script src="ui31.js?v=6964125"></script>
+<script src="ui32.js?v=6964125"></script>
+<script src="ui33.js?v=6964125"></script>
+<script src="ui34.js?v=6964125"></script>
+<script src="ui35.js?v=6964125"></script>
+<script src="ui36.js?v=6964125"></script>
+<script src="ui37.js?v=6964125"></script>
+<script src="ui38.js?v=6964125"></script>
+<script src="ui39.js?v=6964125"></script>
+<script src="ui40.js?v=6964125"></script>
+<script src="ui41.js?v=6964125"></script>
+<script src="ui42.js?v=6964125"></script>
+<script src="ui43.js?v=6964125"></script>
+<script src="ui44.js?v=6964125"></script>
+<script src="ui45.js?v=6964125"></script>
+<script src="ui46.js?v=6964125"></script>
+<script src="ui47.js?v=6964125"></script>
+<script src="ui48.js?v=6964125"></script>
+<script src="ui49.js?v=6964125"></script>
+<script src="ui50.js?v=6964125"></script>
+<script src="ui51.js?v=6964125"></script>
+<script src="ui52.js?v=6964125"></script>
+<script src="ui53.js?v=6964125"></script>
+<script src="ui54.js?v=6964125"></script>
+<script src="ui55.js?v=6964125"></script>
+<script src="ui56.js?v=6964125"></script>
+<script src="ui57.js?v=6964125"></script>
+<script>setTimeout(function(){requestAnimationFrame(function(){document.documentElement.classList.remove("boot")})},Math.max(0,450-performance.now()))</script>
 </body>
 </html>
