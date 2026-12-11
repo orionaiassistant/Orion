@@ -3214,3 +3214,25 @@ svg.spk{overflow:visible}
 .spk.spx-react .spk-b{animation-name:spkreact2!important}
 @keyframes spkreact2{0%{transform:none}25%{transform:translateY(-16px) rotate(-10deg) scale(1.06)}55%{transform:translateY(0) rotate(6deg) scale(1.08,.92)}100%{transform:none}}
 .pnl.t-check:not(.exp):not([style*="height"]) > .pb{max-height:680px}
+/* ===================== v59: live admin ===================== */
+.admx{min-height:100vh;background:#F6F8FC;color:#0F172A}
+.admx-h{display:flex;align-items:center;justify-content:space-between;padding:14px 22px;background:#fff;border-bottom:1px solid #E2E8F0}
+.admx-b{display:flex;align-items:center;gap:10px;text-decoration:none;color:#0F172A}.admx-b b{font-family:var(--fd);font-size:18px}.admx-b em{font-style:normal;color:#2563EB}
+.admx-who{display:flex;gap:12px;align-items:center;font-size:14px;color:#475569}
+.admx-m{max-width:1100px;margin:0 auto;padding:28px 20px 60px}
+.admx-card{background:#fff;border:1px solid #E2E8F0;border-radius:18px;padding:22px;display:flex;flex-direction:column;gap:12px}
+form.admx-card{max-width:400px;margin:40px auto}
+.admx-card h1{font-family:var(--fd);font-size:24px;margin:0}.admx-card h2{font-size:16px;margin:0}
+.admx-card input{padding:12px 14px;border:1px solid #CBD5E1;border-radius:12px;font:inherit;font-size:15px}
+.admx-card .link{align-self:center}
+.admx-err{margin:0;padding:10px 12px;border-radius:10px;background:#FEF2F2;color:#991B1B;font-size:14px;font-weight:600}
+.admx-ok{margin:0;padding:10px 12px;border-radius:10px;background:#ECFDF5;color:#065F46;font-size:14px;font-weight:600}
+.admx-t{font-family:var(--fd);font-size:28px;margin:0 0 16px}
+.admx-ks{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
+.admx-k{background:#fff;border:1px solid #E2E8F0;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:4px}
+.admx-k span{font-size:13px;color:#475569;font-weight:600}.admx-k b{font-family:var(--fd);font-size:26px}
+.admx-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
+.admx-card table{width:100%;border-collapse:collapse;font-size:14px}.admx-card th{text-align:left;color:#64748B;font-weight:600;padding:6px 4px;border-bottom:1px solid #E2E8F0}.admx-card td{padding:8px 4px;border-bottom:1px solid #F1F5F9}
+.admx-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:#CBD5E1}.admx-dot.ok{background:#16A34A}.admx-dot.bad{background:#DC2626}
+.admx-cfg{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:14px}
+.admx-tip{margin-top:16px}
