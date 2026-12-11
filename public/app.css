@@ -3463,3 +3463,9 @@ html body .fx .fx-tb button.btn:hover,html body .fx .fx-tb button.btn:focus,html
 .btn:not(.ghost):not(.link){box-shadow:0 3px 0 #1E40AF,0 10px 22px -12px rgba(37,99,235,.6)!important;transition:transform .1s,box-shadow .1s}
 .btn:not(.ghost):not(.link):active{transform:translateY(2px)!important;box-shadow:0 1px 0 #1E40AF!important}
 .btn.ghost{box-shadow:0 2px 0 #E2E8F0!important}.btn.ghost:active{transform:translateY(2px);box-shadow:none!important}
+/* ===================== v66: the orb, professional ===================== */
+.nxc::before{animation:none!important;background:none!important}
+:is(.lh2,.lvoice,.lfin,.vm-orb,.duo2-o,.meet-orb) .nxc::after{display:none!important}
+.nx-au{opacity:.55!important;inset:-22%!important}
+:is(.lh2,.lvoice,.lfin,.vm-orb,.meet-orb) .nxc{filter:drop-shadow(0 22px 44px rgba(15,30,90,.35))}
+.orbl.o5 svg{display:block;width:100%;height:100%}
