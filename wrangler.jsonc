@@ -27,7 +27,7 @@
   // background engine: queued tasks, retries, cleanup
   "triggers": { "crons": ["*/5 * * * *"] },
   "vars": {
-    "APP_URL": "https://orion.appclaudebuilding.workers.dev",
+    "APP_URL": "https://orionaiassistant.com",
     "ADMIN_IDLE_MINUTES": "30",
     "ADMIN_SESSION_HOURS": "12",
     "ELEVENLABS_MODEL": "eleven_v4_turbo",
