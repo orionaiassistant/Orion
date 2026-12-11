@@ -106,6 +106,21 @@ function toOpenAIMessages(system, messages) {
   return msgs;
 }
 
+const CALL_KW = /([A-Za-z_]\w*)\s*=\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|-?\d+(?:\.\d+)?|true|false|null|None|True|False)/g;
+function kwArgs(src) { const o = {}; let m; CALL_KW.lastIndex = 0; while ((m = CALL_KW.exec(src))) { let v = m[2]; if (/^["']/.test(v)) v = v.slice(1, -1).replace(/\\(["'\\])/g, '$1'); else if (/^(true|True)$/.test(v)) v = true; else if (/^(false|False)$/.test(v)) v = false; else if (/^(null|None)$/.test(v)) v = null; else v = +v; o[m[1]] = v; } return o; }
+export function textToolCalls(text, tools) {
+  const names = new Set(tools.map(t => wireName(t.name))), calls = [];
+  let rest = String(text).replace(/<\|python_tag\|>|<\|eom_id\|>|<\|eot_id\|>/g, '');
+  const add = (name, input) => { if (names.has(name)) { calls.push({ id: `call_${Date.now()}_${calls.length}`, name: fromWire(name), input: input || {} }); return true; } return false; };
+  rest = rest.replace(/<function=([\w.-]+)>\s*(\{[\s\S]*?\})\s*<\/function>/g, (all, n, a) => add(n, parseJSON(a, {})) ? '' : all);
+  rest = rest.replace(/\{\s*"(?:name|function)"\s*:\s*"([\w.-]+)"\s*,\s*"(?:parameters|arguments)"\s*:\s*(\{[\s\S]*?\})\s*\}/g, (all, n, a) => add(n, parseJSON(a, {})) ? '' : all);
+  rest = rest.replace(/\[?\s*\b([A-Za-z_][\w]*)\s*\(([^()]*)\)\s*\]?/g, (all, n, a) => (names.has(n) && (a.trim() === '' || /=/.test(a)) && add(n, kwArgs(a))) ? '' : all);
+  return { calls, rest: rest.replace(/`{1,3}\s*`{1,3}/g, '').trim() };
+}
+/* last guard: strip any leftover call-looking lines so a person never sees raw tool syntax */
+export function scrubCallText(text) {
+  return String(text || '').replace(/<\|[a-z_]+\|>/g, '').split('\n').filter(l => !/^\s*\[?\s*[a-z]+(?:__[a-z_]+)+\s*\([^)]*\)\s*\]?\s*$/i.test(l) && !/^\s*<\/?function/.test(l)).join('\n').trim();
+}
 async function workersAI(env, model, system, messages, tools, maxTokens, json) {
   const input = { messages: toOpenAIMessages(system, messages), max_tokens: maxTokens, ...(tools.length ? { tools: tools.map(t => ({ type: 'function', function: { name: wireName(t.name), description: t.description, parameters: t.input } })) } : {}), ...(json ? { response_format: { type: 'json_object' } } : {}) };
   const j = await env.AI.run(model, input, gw(env));
@@ -113,7 +128,10 @@ async function workersAI(env, model, system, messages, tools, maxTokens, json) {
   const c = j?.choices?.[0]?.message;
   const rawCalls = c ? (c.tool_calls || []) : (j?.tool_calls || []);
   const toolCalls = rawCalls.map((t, i) => { const f = t.function || t; const a = f.arguments; return { id: t.id || `call_${Date.now()}_${i}`, name: fromWire(f.name), input: typeof a === 'string' ? parseJSON(a, {}) : (a || {}) }; });
-  const text = c ? (c.content || '') : (typeof j?.response === 'string' ? j.response : j?.response ? JSON.stringify(j.response) : '');
+  let text = c ? (c.content || '') : (typeof j?.response === 'string' ? j.response : j?.response ? JSON.stringify(j.response) : '');
+  /* open models sometimes write a tool call out as text instead of making it; turn that back into a real call, and never show it to people */
+  if (!toolCalls.length && tools.length && text) { const got = textToolCalls(text, tools); if (got.calls.length) { toolCalls.push(...got.calls); text = got.rest; } }
+  text = scrubCallText(text);
   return { text, toolCalls, raw: null, usage: { in: j?.usage?.prompt_tokens || 0, out: j?.usage?.completion_tokens || 0 } };
 }
 
