@@ -189,5 +189,49 @@ export async function adminApi(req, env, url) {
     await run(env.DB, `UPDATE admins SET role=coalesce(?,role),extra_perms=coalesce(?,extra_perms),disabled=coalesce(?,disabled) WHERE id=?`, ['admin', 'super_admin'].includes(body.role) ? body.role : null, Array.isArray(body.perms) ? body.perms.filter(x => SUPER_ONLY.includes(x)).join(',') : null, typeof body.disabled === 'boolean' ? (body.disabled ? 1 : 0) : null, mt[1]);
     if (body.disabled) await run(env.DB, `DELETE FROM admin_sessions WHERE admin_id=?`, mt[1]); await audit(s, 'admin_updated', mt[1], body); return json({ ok: true });
   }
+
+  // ---- added: user detail, founders, streaks, moderation, email test, site content ----
+  mt = p.match(/^\/users\/([\w-]+)$/);
+  if (mt && m === 'GET') {
+    await need('users'); const u = await first(env.DB, `SELECT id,name,email,username,created_at,last_active_at,status,deletion_requested_at,on_board FROM users WHERE id=?`, mt[1]); if (!u) bad('Not found', 404);
+    const [sub, founder, badges, streaks, usage, tickets] = await Promise.all([
+      first(env.DB, `SELECT status,started_at,canceled_at,price_cents FROM subscriptions WHERE user_id=? ORDER BY started_at DESC LIMIT 1`, u.id),
+      first(env.DB, `SELECT coalesce(sum(amount_cents),0) cents,max(tier) tier,count(*) n FROM contributions WHERE user_id=? AND status='paid'`, u.id),
+      all(env.DB, `SELECT badge,earned_at FROM user_badges WHERE user_id=?`, u.id),
+      all(env.DB, `SELECT s.title,s.category,m.count,m.best,m.last_day,m.shields FROM streak_members m JOIN streaks s ON s.id=m.streak_id WHERE m.user_id=? AND m.status='active'`, u.id),
+      first(env.DB, `SELECT count(*) msgs,coalesce(sum(cost_cents),0) cost FROM usage_events WHERE user_id=? AND created_at>?`, u.id, ago(30)),
+      first(env.DB, `SELECT count(*) n FROM support_tickets WHERE user_id=?`, u.id).catch(() => ({ n: 0 }))]);
+    return json({ ...u, email: u.email ? u.email.replace(/^(.).*(@.*)$/, '$1•••$2') : null, subscription: sub, founder, badges, streaks, usage30: usage, tickets: tickets?.n || 0 });
+  }
+  mt = p.match(/^\/users\/([\w-]+)\/clear-username$/);
+  if (mt && m === 'POST') { const s = await need('users'); await run(env.DB, `UPDATE users SET username=NULL,on_board=0 WHERE id=?`, mt[1]); await audit(s, 'username_cleared', mt[1]); return json({ ok: true }); }
+  if (p === '/founders' && m === 'GET') {
+    const s = await need(), fin = can(s, 'billing');
+    const [tiers, tot, recent, wk] = await Promise.all([
+      all(env.DB, `SELECT tier,count(DISTINCT user_id) people,coalesce(sum(amount_cents),0) cents FROM contributions WHERE status='paid' GROUP BY tier`),
+      first(env.DB, `SELECT count(DISTINCT user_id) people,coalesce(sum(amount_cents),0) cents,sum(status='refunded') refunded,sum(status='pending') pending FROM contributions`),
+      all(env.DB, `SELECT c.id,c.tier,c.amount_cents,c.status,c.created_at,c.paid_at,u.username,u.email FROM contributions c LEFT JOIN users u ON u.id=c.user_id ORDER BY c.created_at DESC LIMIT 100`),
+      all(env.DB, `SELECT substr(paid_at,1,10) day,coalesce(sum(amount_cents),0) cents,count(*) n FROM contributions WHERE status='paid' AND paid_at>? GROUP BY 1 ORDER BY 1`, ago(30))]);
+    const mask = e => e ? e.replace(/^(.).*(@.*)$/, '$1•••$2') : null;
+    return json({ tiers: tiers.map(t => ({ ...t, cents: fin ? t.cents : null })), people: tot.people || 0, cents: fin ? tot.cents : null, refunded: tot.refunded || 0, pending: tot.pending || 0, daily: fin ? wk : wk.map(d => ({ day: d.day, n: d.n })), recent: recent.map(r => ({ ...r, email: mask(r.email), amount_cents: fin ? r.amount_cents : null })) });
+  }
+  if (p === '/streaks' && m === 'GET') {
+    await need(); const today = new Date().toISOString().slice(0, 10);
+    const [tot, days, cats, top, shields] = await Promise.all([
+      first(env.DB, `SELECT count(DISTINCT streak_id) streaks,count(DISTINCT user_id) people,sum(count>=7) week,sum(count>=30) month,max(best) best FROM streak_members WHERE status='active'`),
+      all(env.DB, `SELECT day,count(*) n,sum(kind='shield') shields FROM streak_days WHERE day>=? GROUP BY day ORDER BY day`, new Date(Date.now() - 13 * 864e5).toISOString().slice(0, 10)),
+      all(env.DB, `SELECT s.category,count(*) n FROM streak_members m JOIN streaks s ON s.id=m.streak_id WHERE m.status='active' GROUP BY 1 ORDER BY 2 DESC`),
+      all(env.DB, `SELECT u.id user_id,u.username,s.title,s.category,m.count,m.best FROM streak_members m JOIN streaks s ON s.id=m.streak_id JOIN users u ON u.id=m.user_id WHERE m.status='active' ORDER BY m.count DESC LIMIT 25`),
+      first(env.DB, `SELECT coalesce(sum(shields),0) n FROM streak_members WHERE status='active'`)]);
+    return json({ ...tot, today: (days.find(d => d.day === today) || { n: 0 }).n, days, categories: cats, top, shieldsHeld: shields.n });
+  }
+  if (p === '/content' && m === 'GET') { await need(); return json(Object.fromEntries((await all(env.DB, `SELECT key,value,updated_at FROM site_content WHERE key IN ('announcement','maintenance','hero_sub','roadmap_note','pricing_note','faqs','features')`)).map(r => [r.key, { value: parseJSON(r.value, null), updated_at: r.updated_at }]))); }
+  if (p === '/email/test' && m === 'POST') {
+    const s = await need(); const from = env.MAIL_FROM || 'Orion <hello@orionaiassistant.com>';
+    if (!env.RESEND_API_KEY && !env.EMAIL) return json({ ok: false, detail: 'No email service is set up (RESEND_API_KEY is missing).' });
+    if (env.RESEND_API_KEY) { const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from, to: [s.email], subject: 'Orion admin: test email', text: 'If you can read this, Orion can send email.' }) });
+      const j = await r.json().catch(() => ({})); await audit(s, 'email_test', s.email, { ok: r.ok }); return json({ ok: r.ok, to: s.email, from, detail: r.ok ? 'Sent. Check your inbox (and spam).' : (j.message || ('Resend said ' + r.status)) }); }
+    const ok = await sendMail(env, s.email, 'Orion admin: test email', 'If you can read this, Orion can send email.'); return json({ ok, to: s.email, from, detail: ok ? 'Sent.' : 'Sending failed.' });
+  }
   bad('Not found', 404);
 }
