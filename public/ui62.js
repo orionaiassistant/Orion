@@ -60,7 +60,7 @@ function draw5(o,now){const el=o.el,cv=o.cv,ctx=o.ctx,rect=el.getBoundingClientR
  ctx.globalCompositeOperation='source-over';
  // glass: depth at the edge, a soft window highlight, a clean rim
  g=ctx.createRadialGradient(R,R,R*.68,R,R,R);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(1,'rgba(1,3,14,.6)');ctx.fillStyle=g;ctx.fillRect(0,0,W,W);
- g=ctx.createLinearGradient(0,0,0,R*.9);g.addColorStop(0,'rgba(255,255,255,.16)');g.addColorStop(1,'rgba(255,255,255,0)');
+ g=ctx.createLinearGradient(0,0,0,R*.9);g.addColorStop(0,'rgba(255,255,255,.07)');g.addColorStop(1,'rgba(255,255,255,0)');
  ctx.fillStyle=g;ctx.beginPath();ctx.ellipse(R*.86,R*.42,R*.62,R*.34,-.35,0,6.283);ctx.fill();
  ctx.restore();
  ctx.beginPath();ctx.arc(R,R,R-Math.max(.5,R*.008),0,6.283);ctx.lineWidth=Math.max(1,R*.016);
