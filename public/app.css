@@ -3353,3 +3353,21 @@ html,body{max-width:100%;overflow-x:hidden}
 html body .fx .fx-tb button.btn:hover,html body .fx .fx-tb button.btn:focus,html body .fx .fx-tb button.btn:active{background:rgba(255,255,255,.28)!important;color:#fff!important;outline:0}
 .fx-tbb{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.14);color:#fff;font:700 13.5px var(--f);cursor:pointer}
 .fx-tbb:hover{background:rgba(255,255,255,.26)}.fx-tbb svg{color:#fff}
+/* ===================== v63: friendlier landing and sign-up ===================== */
+.lhow2{padding:56px 0 24px!important;background:#fff}
+.lhow2 .finsteps{margin:0!important}
+@media (max-width:700px){.lhow2{padding:40px 0 8px!important}}
+.pw56{position:relative;display:block}
+.pw56 input{width:100%;padding-right:64px!important}
+.pw56b{position:absolute;right:8px;top:50%;transform:translateY(-50%);height:32px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:#2563EB;font:700 13px var(--f);cursor:pointer}
+.pw56b:hover{background:#EFF6FF}
+@media (max-width:700px){
+ .lhow2 .howg{gap:10px!important}
+ .lhow2 .howc{display:grid!important;grid-template-columns:44px 1fr;column-gap:14px;row-gap:2px;align-items:start;padding:16px!important;min-height:0!important}
+ .lhow2 .howc .capi{grid-row:1/3;margin:0!important}
+ .lhow2 .howc b{margin:0!important;padding-right:28px}
+ .lhow2 .howc p{grid-column:2;margin:0!important;font-size:14.5px}
+ .lhow2 .howc .hown{position:absolute;top:12px;right:16px;font-size:20px!important}
+ .lhow2 .howc{position:relative}
+}
+@media (max-width:700px){.lhow2>.wrap{padding-left:16px!important;padding-right:16px!important}}
