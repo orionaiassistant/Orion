@@ -5,7 +5,7 @@
 (()=>{
 /* ---------- email up front ---------- */
 function emailHighlights(){const hero=document.querySelector('.lhero');if(!hero)return;
- const eb=hero.querySelector('.eyebrow');if(eb&&!hero.querySelector('.new-chip')){eb.insertAdjacentHTML('beforebegin',`<a class="new-chip" href="#home" data-a="lgo" data-v="demo"><em>New</em>${ic('mail',14)} Orion can email you reminders ${ic('arrow',13)}</a>`)}
+
  const feat=document.getElementById('features');if(feat&&!feat.querySelector('.ef-card')){const grid=feat.querySelector('.lhd');if(grid)grid.insertAdjacentHTML('afterend',`<div class="ef-card"><div class="ef-tx"><span class="ef-ico">${ic('mail',20)}</span><em class="ef-new">New</em><h3>Reminders that land in your inbox.</h3><p>Just say "Email me a reminder to pay rent Friday at 9." Orion sends it right on time, so nothing slips, even when the app is closed.</p><ul><li>${ic('check',14)} Reminders and to-dos by email</li><li>${ic('check',14)} Schedule them minutes or months ahead</li><li>${ic('check',14)} Only ever sent to your own address</li></ul></div>
   <div class="ef-mock" aria-hidden="true"><div class="ef-bar"><i></i><i></i><i></i><span>Inbox</span></div>${[['Reminder: pay rent','Friday · 9:00 AM','now'],['Call Mom','Sunday · 5:00 PM','Sun'],['Your week, planned','Monday · 8:00 AM','Mon']].map(([t,s,w],i)=>`<div class="ef-row${i?'':' fresh'}"><img src="email-logo.png" alt="" width="34" height="34"><div><b>Orion</b><span>${t}</span><small>${s}</small></div><em>${w}</em></div>`).join('')}</div></div>`)}}
 /* ---------- passwordless sign-up and sign-in on the live site ---------- */
