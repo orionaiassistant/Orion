@@ -44,7 +44,7 @@ function toFront(a,p){const ws=ensureWS(a);ws.panels.splice(ws.panels.indexOf(p)
 /* ---------- panel renderers ---------- */
 function calItems(a,day){const dow=new Date(day).getDay(),out=[];
  for(const b of a.briefings){if(!b.on||!b.days.includes(dow))continue;const t=new Date(day);const[h,m]=b.time.split(':').map(Number);t.setHours(h,m,0,0);const at=t.getTime(),ph=b.ch.phone&&a.phone.enabled&&a.phone.verified,can=a.cancelled.includes(b.id+'@'+at),blk=ph?blockedAt(a,at):null;
-  out.push({at,label:b.name,kind:ph?'call':'brief',held:!!(can||blk),note:can?'Cancelled':blk?'Held: '+blk:ph?'Phone call':'Web'+(b.ch.email?' and email':'')})}
+  out.push({at,label:b.name,kind:ph?'call':'brief',held:!!(can||blk),note:can?'Cancelled':blk?'Held: '+blk:ph?'Phone call':'Chat'+(b.ch.email?' and email':'')})}
  for(const c of a.callbacks)if(sod(c.at)===day)out.push({at:c.at,label:c.reason,kind:'call',note:'Callback'});
  for(const r of a.reminders)if(!r.done&&sod(r.at)===day)out.push({at:r.at,label:r.text,kind:'rem',note:a.muteRem.includes(day)?'Reminder muted':'Reminder'});
  for(const g of a.goals)if(sod(g.due)===day)out.push({at:g.due,label:g.title+' due',kind:'goal',note:'Goal deadline'});
