@@ -3816,3 +3816,51 @@ html body .fx .fx-tb button.btn:hover,html body .fx .fx-tb button.btn:focus,html
 .pm-err{margin:10px 0 0;padding:10px 12px;border-radius:12px;background:#FFF1F2;color:#BE123C;font:600 13.5px var(--f)}
 .pm-safe{display:flex;align-items:center;justify-content:center;gap:6px;margin:14px 0 0;font-size:12.5px;color:#64748B}
 body.pm-open{overflow:hidden}
+/* ===================== v78: crisp orb; no square behind it ===================== */
+.cx-orb,.t2-orb,.u2-mark,.aw-orb,:is(.lh2,.lvoice,.lfin,.vm-orb,.meet-orb,.duo2-o) .nxc{filter:none!important}
+.nx:not(.sm){border-radius:50%}
+.cx-orb .nx,.t2-orb .nx,:is(.lh2,.lvoice,.lfin,.vm-orb,.meet-orb) .nx{box-shadow:0 18px 36px -14px rgba(30,40,140,.45);border-radius:50%}
+.nx canvas{border-radius:50%;background:transparent!important}
+.nxc{background:transparent!important}
+.nx-au{display:none!important}
+.bmk5,.bmk7{filter:none!important}.bmk8{border-radius:50%;box-shadow:0 3px 10px -3px rgba(30,40,140,.45)}
+/* bell tile: truly centered */
+.hm-bell{display:flex!important;align-items:center!important;justify-content:center!important}
+.hm-bell svg{width:32px!important;height:32px!important;margin:0!important;transform-origin:50% 20%}
+/* icon tiles everywhere: icon dead-center */
+:is(.ptile,.ntile,.hq-i,.qa-i,.tile,.ico,.ic-t,.fi,.ft-i,.hc-i) {display:inline-flex;align-items:center;justify-content:center}
+:is(.ptile,.ntile,.hq-i,.qa-i,.tile,.ico,.ic-t,.fi,.ft-i,.hc-i)>svg{display:block;margin:0;flex:none}
+.side a svg,.ngrp a svg{flex:none}
+/* toggle: fixed size so the knob is centered (inputs elsewhere get a 46px min-height for touch) */
+.sttog input,[data-ciallow],input.tg,.tg input,.switch input{min-height:0!important;max-height:26px!important;height:26px!important;flex:none!important;align-self:center}
+/* ===================== v79: one clean switch, briefings topics ===================== */
+.sw{width:46px!important;height:26px!important;min-height:0!important;padding:0!important;background:#E2E8F0!important;box-shadow:inset 0 0 0 1px rgba(15,23,42,.08)!important}
+.sw::after{top:3px!important;left:3px!important;width:20px!important;height:20px!important;background:#fff!important;box-shadow:0 1px 3px rgba(15,23,42,.25),0 1px 1px rgba(15,23,42,.08)!important}
+.sw.on{background:#2563EB!important;box-shadow:none!important}
+.sw.on::after{transform:translateX(20px)!important}
+.bt-card{border:1px solid #DBE5FF;background:linear-gradient(180deg,#F5F8FF,#fff)}
+.bt-h{display:flex;gap:12px;align-items:flex-start;margin-bottom:12px}.bt-h h3{margin:0 0 2px}.bt-h .small{margin:0}
+.bt-i{flex:none;width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:#2563EB;color:#fff}.bt-i svg{color:#fff;display:block}
+#btopics{width:100%;resize:vertical;min-height:84px;border-radius:14px;font:500 15px/1.45 var(--f);padding:12px 14px}
+.bt-row{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;margin-top:10px;flex-wrap:wrap}
+.bt-sugg{display:flex;gap:6px;flex-wrap:wrap;flex:1;min-width:0}.bt-sugg .chip{font-size:12.5px;padding:6px 10px;min-height:0}
+.bt-about{display:block;color:#1D4ED8;font-size:14px;margin-bottom:6px}
+/* ===================== v80: calmer Streaks ===================== */
+.sk-tabs{display:flex;gap:6px;padding:5px;background:#EEF2F8;border-radius:16px;margin:18px 0 14px;overflow-x:auto;scrollbar-width:none}
+.sk-tabs::-webkit-scrollbar{display:none}
+.sk-tabs button{flex:1 0 auto;display:flex;align-items:center;justify-content:center;gap:6px;border:0;background:transparent;color:#475569;font:650 13.5px var(--f);padding:9px 12px;border-radius:12px;cursor:pointer;white-space:nowrap;min-height:0}
+.sk-tabs button svg{flex:none;display:block}
+.sk-tabs button.on{background:#fff;color:#0F172A;box-shadow:0 1px 2px rgba(15,23,42,.08),0 4px 12px -6px rgba(15,23,42,.18)}
+.sk-panels{display:block}.sk-pane{display:grid;gap:14px}.sk-pane[hidden]{display:none!important}
+.sk-pane>*{margin:0!important;width:100%!important;max-width:none!important}
+.sk-prof{display:grid;gap:4px;padding:16px 18px}.sk-prof .stprof{margin-top:8px}
+.stp .sthd{align-items:flex-start}
+@media (max-width:520px){.sk-tabs{gap:2px;padding:4px}.sk-tabs button{flex:1 1 0;padding:9px 4px;font-size:13px}.sk-tabs button svg{display:none}}
+/* Plus: "Working together" appears once (the pill under the two Orions) */
+.pl-tag,.ppbeam span{display:none!important}
+.main .duo2-pill~.duo2-pill{display:none!important}
+/* ===================== v81: tighter landing ===================== */
+.l83-more{text-align:center;margin:18px 0 0}.l83-more a{display:inline-flex;align-items:center;gap:6px;font-weight:650;color:#2563EB;text-decoration:none}.l83-more a svg{display:block}
+#second.band{padding-bottom:clamp(56px,7vw,96px)}
+html body .lhero~* .pl-tag,html body .pl-buy .pl-price .pl-tag,html body #second .pl-tag{display:none!important}
+.pl-price ul{display:inline-grid;text-align:left;justify-items:start;margin-left:auto;margin-right:auto}
