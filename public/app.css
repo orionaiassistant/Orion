@@ -3778,3 +3778,7 @@ html body .fx .fx-tb button.btn:hover,html body .fx .fx-tb button.btn:focus,html
 .px-faq summary,.fd-faq summary,.lf-faq summary{color:#0F172A!important}
 .px-faq summary svg,.fd-faq summary svg{color:#94A3B8;flex:none;transition:transform .2s}
 .px-hero h1{margin-top:6px}
+.ax-bars.two .ax-bb{display:flex;align-items:flex-end;gap:3px;height:100%;width:100%;justify-content:center}
+.ax-bars.two .ax-bb i{display:block;width:45%;max-width:14px;border-radius:5px 5px 2px 2px;background:linear-gradient(180deg,#93C5FD,#3B82F6)}
+.ax-bars.two .ax-bb i.acc{background:linear-gradient(180deg,#86EFAC,#16A34A)}
+.ax-leg{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#64748B;margin:10px 0 0}.ax-leg i{display:inline-block;width:10px;height:10px;border-radius:3px;background:#3B82F6}.ax-leg i.acc{background:#16A34A;margin-left:10px}

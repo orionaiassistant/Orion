@@ -89,7 +89,10 @@ export async function adminApi(req, env, url) {
       first(env.DB, `SELECT count(*) msgs, coalesce(sum(cost_cents),0) cost FROM usage_events WHERE kind='ai_message' AND created_at>?`, M),
       first(env.DB, `SELECT coalesce(sum(seconds),0) secs, coalesce(sum(cost_cents),0) cost, count(*) calls FROM calls WHERE created_at>?`, M),
       all(env.DB, `SELECT action,target,at FROM audit_log ORDER BY id DESC LIMIT 10`), first(env.DB, `SELECT count(*) n, sum(status='failed') failed FROM tasks WHERE created_at>?`, ago(1))]);
-    return json({ users: u.n, dau: act.dau || 0, mau: act.mau || 0, activeSubscriptions: subs.n, mrrCents: fin ? subs.mrr : null, cancellationsThisMonth: canc.n, ai: { messages: ai.msgs, costCents: fin ? ai.cost : null }, phone: { calls: ph.calls, minutes: Math.round(ph.secs / 60), costCents: fin ? ph.cost : null }, tasksToday: tasks.n, tasksFailedToday: tasks.failed || 0, recent });
+    const day0 = new Date(); day0.setUTCHours(0, 0, 0, 0); const D0 = day0.toISOString();
+    const fun = await first(env.DB, `SELECT sum(email IS NOT NULL) accounts, sum(created_at>?) visitorsToday, sum(email IS NOT NULL AND created_at>?) accountsToday, sum(created_at>?) visitors7, sum(email IS NOT NULL AND created_at>?) accounts7 FROM users WHERE status<>'deleted'`, D0, D0, ago(7), ago(7));
+    const daily = await all(env.DB, `SELECT substr(created_at,1,10) day, count(*) visitors, sum(email IS NOT NULL) accounts FROM users WHERE created_at>? GROUP BY 1 ORDER BY 1`, ago(14));
+    return json({ funnel: { accounts: fun.accounts || 0, visitorsToday: fun.visitorsToday || 0, accountsToday: fun.accountsToday || 0, visitors7: fun.visitors7 || 0, accounts7: fun.accounts7 || 0, daily }, users: u.n, dau: act.dau || 0, mau: act.mau || 0, activeSubscriptions: subs.n, mrrCents: fin ? subs.mrr : null, cancellationsThisMonth: canc.n, ai: { messages: ai.msgs, costCents: fin ? ai.cost : null }, phone: { calls: ph.calls, minutes: Math.round(ph.secs / 60), costCents: fin ? ph.cost : null }, tasksToday: tasks.n, tasksFailedToday: tasks.failed || 0, recent });
   }
   if (p === '/users' && m === 'GET') {
     await need('users'); const q = str(url.searchParams.get('q'), 100), page = Math.max(0, +url.searchParams.get('page') || 0);
