@@ -52,7 +52,11 @@ export async function streakApi(env, req, p, m, body, u) {
     const mb = await badgesFor(env, members.map(x => x.uid));
     const view = r => ({ id: r.id, shields: r.shields || 0, comeback: cb(r), nudgedBy: nudges.filter(n => n.streak_id === r.id).map(n => n.username || 'friend'), days: hist.filter(h => h.streak_id === r.id).map(h => [h.day, h.kind]), category: r.category, kind: r.kind || null, title: r.title, mine: r.owner_id === uid, count: alive(r, d), best: r.best, checkedToday: r.last_day === d,
       members: members.filter(x => x.streak_id === r.id && x.user_id !== uid).map(x => ({ username: x.username || 'friend', status: x.status, count: alive(x, d), checkedToday: x.last_day === d, nudged: sent.some(n => n.streak_id === r.id && n.to_id === x.uid), badges: mb[x.uid] || [] })) });
-    return json({ day: d, username: me?.username || null, onBoard: !!me?.on_board, categories: CATS,
+    /* community, counted anonymously: how many people showed up today, and how many keep a streak alive */
+    const ct = await first(env.DB, `SELECT count(DISTINCT user_id) n FROM streak_days WHERE day=?`, d).catch(() => null);
+    const ca = await first(env.DB, `SELECT count(DISTINCT user_id) n FROM streak_members WHERE status='active' AND count>0 AND julianday(?)-julianday(last_day) <= 1 + shields`, d).catch(() => null);
+    const community = { today: ct?.n || 0, active: ca?.n || 0 };
+    return json({ day: d, community, username: me?.username || null, onBoard: !!me?.on_board, categories: CATS,
       streaks: rows.filter(r => r.status === 'active').map(view), invites: rows.filter(r => r.status === 'invited').map(r => ({ ...view(r), from: r.invited_by })) });
   }
 

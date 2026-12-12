@@ -20,7 +20,7 @@ function draw8(o,now){const el=o.el,cv=o.cv,ctx=o.ctx,rect=el.getBoundingClientR
  const want=x=>x?1:0;o.thk=lerp(o.thk||0,want(st==='thinking'),k);o.spk=lerp(o.spk||0,want(st==='speaking'),k);o.lis=lerp(o.lis||0,want(st==='listening'||st==='calling'),k);o.exe=lerp(o.exe||0,want(st==='executing'),k);
  o.bloom=(o.bloom||0)*Math.exp(-dt*1.5);
  const P=o.p8,R=W/2,t=NXC.rm?0:now/1000+o.seed,small=W<120;o.rot=(o.rot||o.seed)+dt*(.18+o.thk*.6+o.exe*.5)*(NXC.rm?0:1);
- ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,W);
+ ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,W);if(!o.on8){o.on8=1;el.classList.add('o8on')}
  ctx.save();ctx.beginPath();ctx.arc(R,R,R*.97,0,6.283);ctx.clip();
  // glass body: clear center, deeper toward the edge
  let g=ctx.createRadialGradient(R*.82,R*.7,R*.05,R,R,R*1.02);
@@ -30,9 +30,9 @@ function draw8(o,now){const el=o.el,cv=o.cv,ctx=o.ctx,rect=el.getBoundingClientR
  // the technical heart: a crisp wireframe globe, turning slowly
  const tilt=.42,ct=Math.cos(tilt),stl=Math.sin(tilt),Rr=R*.8,lw=Math.max(.7,R*.007);
  const pr=(x,y,z)=>{const y1=y*ct-z*stl,z1=y*stl+z*ct;return [R+x*Rr,R+y1*Rr,z1]};
- const line=(pts,alpha)=>{for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],f=(a[2]+b[2])/2;ctx.strokeStyle=rgba(P[2],alpha*(f>0?1:.35));ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()}};
+ const line=(pts,alpha)=>{for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],f=(a[2]+b[2])/2;ctx.strokeStyle=rgba(P[2],alpha*(f>0?1:.5));ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()}};
  ctx.lineWidth=lw;const A0=small?.16:.2+o.thk*.12+o.exe*.12;
- for(let m=0;m<(small?3:5);m++){const ph=o.rot+m*Math.PI/(small?3:5),pts=[];for(let i=0;i<=40;i++){const v=-Math.PI/2+Math.PI*i/40;pts.push(pr(Math.cos(v)*Math.sin(ph),Math.sin(v),Math.cos(v)*Math.cos(ph)))}line(pts,A0)}
+ for(let m=0;m<(small?2:3);m++){const ph=o.rot+m*Math.PI/(small?2:3),pts=[];for(let i=0;i<=72;i++){const v=Math.PI*2*i/72;pts.push(pr(Math.cos(v)*Math.sin(ph),Math.sin(v),Math.cos(v)*Math.cos(ph)))}line(pts,A0)}
  for(const lat of (small?[0]:[-.5,0,.5])){const r=Math.cos(lat*Math.PI/2*1.0),y=Math.sin(lat*Math.PI/2),pts=[];for(let i=0;i<=48;i++){const a=i/48*6.283;pts.push(pr(Math.cos(a)*r,y,Math.sin(a)*r))}line(pts,A0*.9)}
  // an orbit ring with a moving point of light
  {const oa=-.35,ox=R,oy=R,rx=R*.9,ry=R*.28;ctx.save();ctx.translate(ox,oy);ctx.rotate(oa);ctx.beginPath();ctx.ellipse(0,0,rx,ry,0,0,6.283);ctx.lineWidth=lw*1.2;ctx.strokeStyle=rgba(P[3],.35+o.exe*.3);ctx.stroke();
@@ -47,7 +47,6 @@ function draw8(o,now){const el=o.el,cv=o.cv,ctx=o.ctx,rect=el.getBoundingClientR
  // glass: edge depth, a sharp highlight and a small glint
  g=ctx.createRadialGradient(R,R,R*.7,R,R,R);g.addColorStop(0,'rgba(0,0,20,0)');g.addColorStop(1,'rgba(0,0,20,.35)');ctx.fillStyle=g;ctx.fillRect(0,0,W,W);
  ctx.beginPath();ctx.ellipse(R*.78,R*.42,R*.42,R*.2,-.5,0,6.283);g=ctx.createLinearGradient(R*.5,R*.25,R*.95,R*.62);g.addColorStop(0,'rgba(255,255,255,.55)');g.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=g;ctx.fill();
- ctx.beginPath();ctx.arc(R*1.5,R*1.52,R*.045,0,6.283);ctx.fillStyle='rgba(255,255,255,.35)';ctx.fill();
  ctx.restore();
  // crisp iridescent rim
  g=ctx.createLinearGradient(0,0,W,W);g.addColorStop(0,rgba(mix(P[3],[255,255,255],.35),1));g.addColorStop(.5,rgba(P[4],.9));g.addColorStop(1,rgba(P[3],.85));

@@ -20,4 +20,4 @@ vmListen=function(prefill){if(!VM.on)return;if(VM.muted){vmSet('idle','Muted. Ta
 /* if the answer never arrives, say so out loud and keep the conversation going */
 vmAsk=(old=>function(t){const r=old.apply(this,arguments);const tok=VM.tok,t0=Date.now();
  const chk=()=>{if(tok!==VM.tok||!VM.on)return;if(VM.st==='error'){const a=A(),last=a&&[...a.chat].reverse().find(m=>m.w==='j');return}
-  if(VM.st!=='thinking')return;if(Date.now()-t0>12e3){VM.tok++;vmSpeak('Sorry, I\'m having trouble connecting right now. Try asking again in a moment.',VM.tok);return}setTimeout(chk,500)};setTimeout(chk,500);return r})(vmAsk);
+  if(VM.st!=='thinking')return;if(Date.now()-t0>22e3){VM.tok++;vmSpeak('Sorry, I\'m having trouble connecting right now. Try asking again in a moment.',VM.tok);return}setTimeout(chk,500)};setTimeout(chk,500);return r})(vmAsk);
