@@ -3674,3 +3674,31 @@ html body .fx .fx-tb button.btn:hover,html body .fx .fx-tb button.btn:focus,html
 .t2-foot{display:flex;flex-direction:column;align-items:center;gap:10px;width:min(520px,100%);margin:0 auto}
 .t2-go{width:100%;height:56px;border:0;border-radius:18px;background:#0B1433;color:#fff;font:700 16.5px var(--f);display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;box-shadow:0 14px 28px -14px rgba(11,20,51,.8);transition:transform .1s}.t2-go svg{color:#fff}.t2-go:active{transform:scale(.98)}
 .t2-skip{border:0;background:none;color:#2563EB;font:600 15px var(--f);padding:6px 12px;cursor:pointer}
+/* ===================== v73: clean-up pass ===================== */
+/* bell: the tile sits straight and centered; only the bell swings, from its top */
+.hm-bell{transform:none!important;animation:none!important}
+.hm-bell svg{display:block;transform-origin:50% 12%;animation:bellw2 3.2s ease-in-out infinite}
+@keyframes bellw2{0%,70%,100%{transform:rotate(0)}75%{transform:rotate(14deg)}80%{transform:rotate(-12deg)}85%{transform:rotate(8deg)}90%{transform:rotate(-5deg)}95%{transform:rotate(2deg)}}
+/* one clean toggle everywhere */
+.sttog input,[data-ciallow]{width:44px!important;height:26px!important;min-width:44px;border-radius:999px!important;background:#E2E8F0!important;box-shadow:inset 0 0 0 1px rgba(15,23,42,.08)!important;padding:0!important;border:0!important}
+.sttog input::after,[data-ciallow]::after{top:3px!important;left:3px!important;width:20px!important;height:20px!important;background:#fff!important;box-shadow:0 1px 3px rgba(15,23,42,.25),0 1px 1px rgba(15,23,42,.08)!important}
+.sttog input:checked,[data-ciallow]:checked{background:#2563EB!important;box-shadow:none!important}
+.sttog input:checked::after,[data-ciallow]:checked::after{transform:translateX(18px)!important}
+.sttog{gap:10px!important;font-weight:600}
+/* research empty state */
+.rs-empty{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:22px 14px;border-radius:16px;background:#F8FAFC;border:1px dashed #E2E8F0;color:#64748B}
+.rs-empty svg{color:#2563EB}.rs-empty b{color:#0F172A;font-size:15px}.rs-empty span{font-size:13.5px;max-width:320px;line-height:1.5}
+/* calls and texts page */
+.pg70{max-width:760px}.ph70{margin:8px 0 18px}.ph70-i{display:inline-grid;place-items:center;width:44px;height:44px;border-radius:14px;background:#EFF6FF;color:#2563EB}
+.ph70 h1{font:800 clamp(26px,4vw,32px) var(--fd);letter-spacing:-.02em;margin:12px 0 6px}.ph70 p{color:#475569;font-size:15.5px;margin:0}
+.ch70{display:flex;flex-direction:column;gap:10px}
+.chc{display:flex;align-items:center;gap:14px;padding:16px;border-radius:18px;background:#fff;border:1px solid #E6EAF2;flex-wrap:wrap}
+.chc.on{border-color:#BFDBFE;background:linear-gradient(135deg,#F5F9FF,#fff)}
+.chc-i{width:42px;height:42px;flex:none;border-radius:13px;display:grid;place-items:center;background:#F1F5F9;color:#64748B}.chc.on .chc-i{background:#DBEAFE;color:#2563EB}
+.chc>div{flex:1;min-width:200px}.chc b{display:flex;align-items:center;gap:8px;font:700 15.5px var(--f)}.chc span{display:block;font-size:13.5px;color:#64748B;margin-top:2px;line-height:1.45}
+.chc em{font-style:normal;font:700 11px var(--f);padding:2px 8px;border-radius:999px;background:#DCFCE7;color:#15803D}.chc em.off{background:#F1F5F9;color:#64748B}
+.pg70-n{display:flex;align-items:center;gap:6px;margin-top:14px}
+/* missions: instant feedback */
+.spin70{display:inline-block;width:14px;height:14px;border-radius:50%;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;animation:spin .7s linear infinite;vertical-align:-2px;margin-right:4px}
+.ghost70{opacity:.8;pointer-events:none}.ghost70 .mring{animation:fxlive 1.4s ease-in-out infinite}
+[data-a="mcreate"][disabled]{opacity:.85;cursor:progress}
