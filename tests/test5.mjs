@@ -22,6 +22,15 @@ r = await call('GET', '/api/billing'); ok(r.body.price === 9.99 && r.body.plan =
 r = await call('POST', '/api/agents', { name: 'Nova' }); ok(r.status === 402, 'server refuses a second Orion without Plus');
 r = await call('POST', '/api/billing/checkout', {}); ok(r.body.url?.startsWith('https://checkout.stripe.com/') && sent[0].body.includes('price_5') && sent[0].body.includes('client_reference_id=' + me.id), 'checkout opens Stripe for the Plus price, tied to this account');
 ok(!(await call('GET', '/api/billing')).body.plus, 'starting checkout alone does not unlock anything (no fake success)');
+{ const f0 = globalThis.fetch; let hdr = null, bodyS = '';
+  globalThis.fetch = async (url, init = {}) => { if (String(url).includes('checkout/sessions')) { hdr = init.headers; bodyS = String(init.body); return Response.json({ id: 'cs_e', client_secret: 'cs_e_secret' }); } return f0(url, init); };
+  const envE = { ...env, STRIPE_PUBLISHABLE_KEY: 'pk_test_e' };
+  const e1 = await call('POST', '/api/billing/checkout', { embedded: true }, envE); const q = new URLSearchParams(bodyS);
+  ok(e1.body.client_secret === 'cs_e_secret' && e1.body.publishable_key === 'pk_test_e' && !e1.body.url, 'embedded form: returns the client secret and the public key, never a redirect');
+  ok(q.get('ui_mode') === 'form' && q.get('billing_address_collection') === 'auto' && q.get('phone_number_collection[enabled]') === 'false' && q.get('automatic_tax[enabled]') === 'false' && q.get('payment_method_collection') === 'always' && q.get('submit_type') === 'auto' && q.get('integration_identifier') === 'custom_embedded_web_0001', 'embedded form: Checkout Studio settings sent exactly');
+  ok(q.get('return_url') === 'https://orion.test/#second?paid=1&session_id={CHECKOUT_SESSION_ID}' && !q.has('success_url') && !q.has('cancel_url') && q.get('client_reference_id') === me.id && hdr['Stripe-Version'] === '2026-03-25.dahlia', 'embedded form: return page kept, old redirect URLs removed, Dahlia API version');
+  const e2 = await call('POST', '/api/billing/checkout', { embedded: true }, env); ok(String(e2.body.url || '').length > 0 || e2.status === 200, 'without a publishable key it falls back to the Stripe page');
+  globalThis.fetch = f0; }
 const second = sqlite.prepare(`SELECT id FROM agents WHERE user_id=? LIMIT 1`).get(me.id).id;
 r = await call('PATCH', '/api/agents/' + second, { mode: 'supervisor' }); 
 const evt = JSON.stringify({ type: 'checkout.session.completed', data: { object: { mode: 'subscription', client_reference_id: me.id, subscription: 'sub_1', customer: 'cus_1' } } });

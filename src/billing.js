@@ -11,8 +11,8 @@
 import { json, bad, now, first, run, id, encryptText, decryptText, parseJSON } from './lib.js';
 import { founderWebhook } from './founders.js';
 
-const stripe = async (env, path, params) => {
-  const r = await fetch('https://api.stripe.com/v1/' + path, { method: 'POST', signal: AbortSignal.timeout(15000), headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params) });
+const stripe = async (env, path, params, version) => {
+  const r = await fetch('https://api.stripe.com/v1/' + path, { method: 'POST', signal: AbortSignal.timeout(15000), headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'Content-Type': 'application/x-www-form-urlencoded', ...(version ? { 'Stripe-Version': version } : {}) }, body: new URLSearchParams(params) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error?.message || `Stripe error ${r.status}`);
   return j;
@@ -31,11 +31,17 @@ export async function billingApi(env, req, p, m, body, u) {
     if (!ready(env)) bad(NOT_READY, 503);
     if (await hasPlus(env, u.id)) bad('You already have Orion Plus. Manage it from Orion Plus in the menu.', 409);
     const base = env.APP_URL.replace(/\/$/, '');
-    const params = { mode: 'subscription', ...PLUS_LINE(env), 'line_items[0][quantity]': '1', client_reference_id: u.id, 'metadata[user_id]': u.id, 'subscription_data[metadata][user_id]': u.id,
-      success_url: `${base}/#second?paid=1`, cancel_url: `${base}/#second?canceled=1`, allow_promotion_codes: 'false' };
+    const embedded = !!body.embedded && !!env.STRIPE_PUBLISHABLE_KEY;
+    const params = embedded
+      // embedded payment form on Orion's own page (Checkout Studio settings)
+      ? { ui_mode: 'form', mode: 'subscription', ...PLUS_LINE(env), 'line_items[0][quantity]': '1', client_reference_id: u.id, 'metadata[user_id]': u.id, 'subscription_data[metadata][user_id]': u.id,
+          return_url: `${base}/#second?paid=1&session_id={CHECKOUT_SESSION_ID}`, allow_promotion_codes: 'false',
+          billing_address_collection: 'auto', 'phone_number_collection[enabled]': 'false', 'automatic_tax[enabled]': 'false', payment_method_collection: 'always', submit_type: 'auto', integration_identifier: 'custom_embedded_web_0001' }
+      : { mode: 'subscription', ...PLUS_LINE(env), 'line_items[0][quantity]': '1', client_reference_id: u.id, 'metadata[user_id]': u.id, 'subscription_data[metadata][user_id]': u.id,
+          success_url: `${base}/#second?paid=1`, cancel_url: `${base}/#second?canceled=1`, allow_promotion_codes: 'false' };
     if (u.email) params.customer_email = u.email;
-    const s = await stripe(env, 'checkout/sessions', params);
-    return json({ url: s.url });
+    const s = await stripe(env, 'checkout/sessions', params, embedded ? '2026-03-25.dahlia' : undefined);
+    return json(embedded ? { client_secret: s.client_secret, publishable_key: env.STRIPE_PUBLISHABLE_KEY } : { url: s.url });
   }
   if (p === '/api/billing/portal' && m === 'POST') {
     if (!ready(env)) bad(NOT_READY, 503);

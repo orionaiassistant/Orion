@@ -47,8 +47,8 @@ async function syncBadges(env, uid) {
   return f;
 }
 const ready = env => !!env.STRIPE_SECRET_KEY;
-const stripe = async (env, path, params) => {
-  const r = await fetch('https://api.stripe.com/v1/' + path, { method: 'POST', signal: AbortSignal.timeout(15000), headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(params) });
+const stripe = async (env, path, params, version) => {
+  const r = await fetch('https://api.stripe.com/v1/' + path, { method: 'POST', signal: AbortSignal.timeout(15000), headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'Content-Type': 'application/x-www-form-urlencoded', ...(version ? { 'Stripe-Version': version } : {}) }, body: new URLSearchParams(params) });
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error?.message || `Stripe error ${r.status}`); return j;
 };
 
@@ -91,17 +91,22 @@ export async function founderApi(env, req, p, m, body, u) {
     if (dollars > 5000) bad('For contributions over $5,000, please contact us.');
     const cents = Math.round(dollars * 100), tier = tierFor(cents), T = TIERS.find(x => x.id === tier);
     const base = env.APP_URL.replace(/\/$/, '');
+    const embedded = !!body.embedded && !!env.STRIPE_PUBLISHABLE_KEY;
+    const ui = embedded
+      // embedded payment form on Orion's own page (Checkout Studio settings)
+      ? { ui_mode: 'form', submit_type: 'auto', return_url: `${base}/#founders?thanks=1&session_id={CHECKOUT_SESSION_ID}`, billing_address_collection: 'auto', 'phone_number_collection[enabled]': 'false', 'automatic_tax[enabled]': 'false', integration_identifier: 'custom_embedded_web_0001' }
+      : { submit_type: 'pay', success_url: `${base}/#founders?thanks=1`, cancel_url: `${base}/#founders?canceled=1` };
     const s = await stripe(env, 'checkout/sessions', {
-      mode: 'payment', submit_type: 'pay', client_reference_id: uid, 'metadata[user_id]': uid, 'metadata[kind]': 'founder', 'metadata[tier]': tier,
+      mode: 'payment', ...ui, client_reference_id: uid, 'metadata[user_id]': uid, 'metadata[kind]': 'founder', 'metadata[tier]': tier,
       'payment_intent_data[metadata][kind]': 'founder', 'payment_intent_data[metadata][user_id]': uid,
       'line_items[0][quantity]': '1', 'line_items[0][price_data][currency]': 'usd', 'line_items[0][price_data][unit_amount]': String(cents),
       'line_items[0][price_data][product_data][name]': `Orion Founding ${T.name}`,
       'line_items[0][price_data][product_data][description]': 'One-time contribution. Not a subscription; it never renews.',
       'custom_text[submit][message]': 'One-time contribution. You will not be charged again.',
-      success_url: `${base}/#founders?thanks=1`, cancel_url: `${base}/#founders?canceled=1`, ...(u.email ? { customer_email: u.email } : {})
-    });
+      ...(u.email ? { customer_email: u.email } : {})
+    }, embedded ? '2026-03-25.dahlia' : undefined);
     await run(env.DB, `INSERT INTO contributions(id,user_id,tier,amount_cents,stripe_session_id,status) VALUES(?,?,?,?,?,'pending')`, id('ct_'), uid, tier, cents, s.id);
-    return json({ url: s.url, tier, amount: dollars });
+    return json(embedded ? { client_secret: s.client_secret, publishable_key: env.STRIPE_PUBLISHABLE_KEY, tier, amount: dollars } : { url: s.url, tier, amount: dollars });
   }
   const pm = p.match(/^\/api\/profile\/@?([\w.]{3,20})$/);
   if (pm && m === 'GET') {

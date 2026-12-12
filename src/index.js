@@ -58,8 +58,11 @@ async function publicApi(req, env, url, ctx) {
       const ref = makeRef('ORN'); await run(env.DB, `INSERT INTO suggestions(id,ref,category,title,body,email,ip_hash) VALUES(?,?,?,?,?,?,?)`, id('s_'), ref, c, t, body || null, b.email || null, ih); return json({ ref }, 201);
     }
     const s = str(b.subject, 120), body = str(b.body, 4000), type = ['Bug report', 'Account problem', 'Billing question', 'Something else'].includes(b.type) ? b.type : 'Something else';
-    if (s.length < 4 || body.length < 10) bad('Add a subject and a few details.'); if (!emailOk(b.email)) bad('Add an email so we can reply.');
-    const ref = makeRef('SUP'); await run(env.DB, `INSERT INTO support_tickets(id,ref,email,type,subject,body,ip_hash) VALUES(?,?,?,?,?,?,?)`, id('k_'), ref, b.email, type, s, body, ih); return json({ ref }, 201);
+    // link the message to the signed-in account, and use its email if none was typed
+    let uidS = null, acctEmail = null; { const sid = (req.headers.get('cookie') || '').match(/__Host-orion_sid=([^;]+)/); if (sid) { const r = await first(env.DB, `SELECT u.id,u.email FROM user_sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?`, await sha256(sid[1]), now()); if (r) { uidS = r.id; acctEmail = r.email; } } }
+    const email = emailOk(b.email) ? b.email : acctEmail;
+    if (s.length < 4 || body.length < 10) bad('Add a subject and a few details.'); if (!emailOk(email)) bad('Add an email so we can reply.');
+    const ref = makeRef('SUP'); await run(env.DB, `INSERT INTO support_tickets(id,ref,email,type,subject,body,ip_hash,user_id) VALUES(?,?,?,?,?,?,?,?)`, id('k_'), ref, email, type, s, body, ih, uidS); return json({ ref }, 201);
   }
   if (p === '/api/voice/preview' && m === 'POST') return voicePreview(req, env, ctx);
   if (p === '/api/ops/email-preview' && m === 'GET') {           // one-time preview link: sends the welcome email to the owner admin only
