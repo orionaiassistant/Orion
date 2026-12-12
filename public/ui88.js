@@ -25,35 +25,43 @@ function gem(i,on,z=64){const C=[['#FFD34D','#F5A524'],['#7DE3FF','#3BB8E8'],['#
  return `<svg class="cp-gem${on?' on':''}" viewBox="0 0 64 70" width="${z}" height="${z*1.09}" aria-hidden="true"><ellipse cx="32" cy="64" rx="20" ry="5" fill="${on?'rgba(0,0,0,.25)':'rgba(0,0,0,.18)'}"/>
  <path d="${shapes[i%5]}" fill="${on?C[1]:'#3A4766'}" transform="translate(0,3)"/><path d="${shapes[i%5]}" fill="${on?C[0]:'#46547A'}"/>
  ${on?`<path d="${shapes[i%5]}" fill="#fff" opacity=".28" clip-path="inset(0 50% 50% 0)"/>`:`<circle cx="32" cy="30" r="5" fill="#2E3A5C"/><rect x="29.5" y="31" width="5" height="10" rx="2" fill="#2E3A5C"/>`}</svg>`}
-/* ---------- the path ---------- */
-function path(s){const c=s.count||0,done=!!s.checkedToday,todayK=done?c:c+1,from=Math.max(1,todayK-2),to=todayK+4,[c1,c2]=col(s.category);
- const X=[50,72,58,30,22,40,66,74,52,28];
- const nodes=[];for(let k=from;k<=to;k++){const ms=SPX.find(m=>m[0]===k),state=k<todayK||(k===todayK&&done)?'done':k===todayK?'today':'lock';nodes.push({k,ms,state,x:X[(k-1)%X.length]})}
- const H=136,top=34,h=top+nodes.length*H;
- const pts=nodes.map((n,i)=>[n.x,top+i*H+40]);
- const line=pts.map((p,i)=>`${i?'L':'M'}${p[0]} ${p[1]}`).join(' ');
- const doneUpTo=nodes.findIndex(n=>n.state!=='done');const litPts=pts.slice(0,(doneUpTo<0?pts.length:doneUpTo+1));
- const lit=litPts.map((p,i)=>`${i?'L':'M'}${p[0]} ${p[1]}`).join(' ');
- return `<div class="cp-path" style="height:${h}px;--c1:${c1};--c2:${c2}">
- <svg class="cp-lines" viewBox="0 0 100 ${h}" preserveAspectRatio="none" aria-hidden="true"><path d="${line}" class="cp-l0" vector-effect="non-scaling-stroke"/>${litPts.length>1?`<path d="${lit}" class="cp-l1" vector-effect="non-scaling-stroke"/>`:''}</svg>
- ${nodes.map((n,i)=>{const y=top+i*H;const lbl=n.ms?`<span class="cp-ml">${n.ms[1]} · ${n.k} days</span>`:'';
-  if(n.ms&&n.state!=='today')return `<div class="cp-n cp-m ${n.state}" style="left:${n.x}%;top:${y}px">${chest(n.state==='done',74)}${lbl}</div>`;
-  if(n.state==='today')return `<div class="cp-n cp-today" style="left:${n.x}%;top:${y}px"><span class="cp-tip">${n.ms?`Day ${n.k}: ${n.ms[1]}!`:'Check in'}</span><button class="cp-btn today" data-a="stin" data-id="${esc(s.id)}" aria-label="Check in for day ${n.k}">${icStar(40)}</button><span class="cp-ring"></span>
-   <span class="cp-spk" aria-hidden="true">${typeof spark==='function'?spark('eager',64):''}</span></div>`;
-  return `<div class="cp-n ${n.state}" style="left:${n.x}%;top:${y}px"><span class="cp-btn ${n.state}${n.state==='done'&&n.k===todayK?' now':''}">${n.state==='done'?(n.k===todayK?icCheck(34):icStar(32)):icLock(30)}</span>${n.state==='done'?`<em class="cp-d">Day ${n.k}</em>`:''}</div>`}).join('')}
+/* ---------- the sky: every check-in lights one star of a real constellation ---------- */
+const SKY=[
+ {n:'Orion',m:'The Hunter',s:[['Betelgeuse',.24,.16],['Bellatrix',.70,.20],['Mintaka',.60,.47],['Alnilam',.50,.51],['Alnitak',.40,.55],['Saiph',.30,.86],['Rigel',.74,.82]],l:[[0,1],[0,4],[1,2],[2,3],[3,4],[4,5],[2,6]]},
+ {n:'Cassiopeia',m:'The Queen',s:[['Caph',.10,.34],['Schedar',.30,.62],['Navi',.50,.38],['Ruchbah',.70,.64],['Segin',.90,.40]],l:[[0,1],[1,2],[2,3],[3,4]]},
+ {n:'Big Dipper',m:'The Great Bear',s:[['Dubhe',.80,.24],['Merak',.82,.50],['Phecda',.60,.56],['Megrez',.57,.32],['Alioth',.40,.30],['Mizar',.24,.25],['Alkaid',.08,.36]],l:[[0,1],[1,2],[2,3],[3,0],[3,4],[4,5],[5,6]]},
+ {n:'Lyra',m:'The Lyre',s:[['Vega',.42,.12],['Zeta',.50,.36],['Delta',.72,.40],['Gamma',.66,.80],['Sheliak',.42,.74]],l:[[0,1],[1,2],[2,3],[3,4],[4,1]]},
+ {n:'Cygnus',m:'The Swan',s:[['Deneb',.50,.08],['Sadr',.50,.42],['Gienah',.16,.50],['Fawaris',.84,.34],['Eta',.50,.66],['Albireo',.50,.92]],l:[[0,1],[1,2],[1,3],[1,4],[4,5]]},
+ {n:'Leo',m:'The Lion',s:[['Regulus',.24,.76],['Eta Leonis',.22,.56],['Algieba',.28,.40],['Adhafera',.20,.25],['Rasalas',.32,.13],['Zosma',.68,.44],['Denebola',.92,.60],['Chertan',.66,.68]],l:[[0,1],[1,2],[2,3],[3,4],[2,5],[5,6],[6,7],[7,0]]},
+ {n:'Gemini',m:'The Twins',s:[['Castor',.22,.10],['Pollux',.46,.14],['Mebsuta',.26,.42],['Wasat',.52,.46],['Tejat',.22,.70],['Mekbuda',.62,.62],['Propus',.10,.82],['Alhena',.50,.86]],l:[[0,1],[0,2],[2,4],[4,6],[1,3],[3,5],[5,7]]},
+ {n:'Scorpius',m:'The Scorpion',s:[['Graffias',.84,.10],['Dschubba',.78,.24],['Pi Sco',.88,.36],['Antares',.62,.34],['Tau Sco',.55,.45],['Larawag',.48,.58],['Mu Sco',.44,.72],['Zeta Sco',.40,.86],['Sargas',.24,.92],['Shaula',.14,.80]],l:[[0,1],[1,2],[1,3],[3,4],[4,5],[5,6],[6,7],[7,8],[8,9]]}];
+const SKYLEN=SKY.reduce((a,c)=>a+c.s.length,0);
+function skyAt(count){let rest=count%SKYLEN,round=Math.floor(count/SKYLEN);for(let i=0;i<SKY.length;i++){const n=SKY[i].s.length;if(rest<n||(rest===n&&i===SKY.length-1))return {i,lit:rest,round};rest-=n}return {i:0,lit:0,round:round+1}}
+function sky(s){const c=s.count||0,done=!!s.checkedToday;
+ // the constellation you're on: if today's star just completed one, keep showing it complete
+ let pos=skyAt(c);if(done&&pos.lit===0&&c>0){const prev=skyAt(c-1);pos={i:prev.i,lit:SKY[prev.i].s.length,round:prev.round}}
+ const C=SKY[pos.i],lit=pos.lit,nextI=done?-1:lit,complete=lit>=C.s.length;
+ const W=320,H=280,P=(x,y)=>[18+x*(W-36),16+y*(H-32)];
+ const lines=C.l.map(([a,b])=>{const [x1,y1]=P(C.s[a][1],C.s[a][2]),[x2,y2]=P(C.s[b][1],C.s[b][2]);const on=a<lit&&b<lit;return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${on?'on':''}"/>`}).join('');
+ const stars=C.s.map(([nm,x,y],k)=>{const [px,py]=P(x,y),st=k<lit?'lit':k===nextI?'next':'dim';
+  return `<g class="cs ${st}" transform="translate(${px} ${py})"${st==='next'?` data-a="stin" data-id="${esc(s.id)}" role="button" aria-label="Light ${nm}"`:''}>${st==='next'?'<circle r="22" class="cs-ring"/>':''}${st==='lit'?'<circle r="14" class="cs-halo"/>':''}<path d="M0 -${st==='dim'?5:9} L${st==='dim'?1.4:2.6} -${st==='dim'?1.4:2.6} L${st==='dim'?5:9} 0 L${st==='dim'?1.4:2.6} ${st==='dim'?1.4:2.6} L0 ${st==='dim'?5:9} L-${st==='dim'?1.4:2.6} ${st==='dim'?1.4:2.6} L-${st==='dim'?5:9} 0 L-${st==='dim'?1.4:2.6} -${st==='dim'?1.4:2.6}Z" class="cs-p"/>${st!=='dim'?`<text y="${y>.8?-18:24}" class="cs-n">${nm}</text>`:''}</g>`}).join('');
+ const nextStar=!done&&!complete?C.s[lit][0]:null;
+ return `<div class="cp-sky${complete?' done':''}"><div class="cp-skyh"><div><small>${pos.round?`Sky ${pos.round+1} · `:''}Constellation ${pos.i+1} of ${SKY.length}</small><b>${C.n}</b><span>${C.m}</span></div><em>${Math.min(lit,C.s.length)} / ${C.s.length} stars</em></div>
+ <svg class="cp-map" viewBox="0 0 ${W} ${H}" role="img" aria-label="${C.n}: ${lit} of ${C.s.length} stars lit">${lines}${stars}</svg>
+ ${complete?`<div class="cp-done">${icStar(18,'#FFD34D')} ${C.n} complete! Next up: ${SKY[(pos.i+1)%SKY.length].n}</div>`:''}
+ ${done?`<div class="cp-cta done">${icCheck(20)} Star lit for today. See you tomorrow!</div>`:`<button class="cp-cta" data-a="stin" data-id="${esc(s.id)}">${icStar(20)} Check in and light ${nextStar||'a star'}</button>`}
  </div>`}
+function chart(s){const c=s.count||0,pos=skyAt(c);let acc=0;
+ return `<div class="cp-chart"><b class="cp-chh">Your star chart</b><div class="cp-chg">${SKY.map((C,i)=>{const start=acc;acc+=C.s.length;const got=pos.round>0||c>=acc,cur=!got&&c>=start;const pct=got?100:cur?Math.round((c-start)/C.s.length*100):0;
+  const lines=C.l.map(([a,b])=>`<line x1="${6+C.s[a][1]*52}" y1="${6+C.s[a][2]*40}" x2="${6+C.s[b][1]*52}" y2="${6+C.s[b][2]*40}"/>`).join('');
+  return `<div class="cp-ch${got?' got':''}${cur?' cur':''}"><svg viewBox="0 0 64 52">${lines}${C.s.map(([n,x,y])=>`<circle cx="${6+x*52}" cy="${6+y*40}" r="2.2"/>`).join('')}</svg><span>${C.n}</span>${cur?`<i style="--p:${pct}%"></i>`:''}</div>`}).join('')}</div></div>`}
 function panel(D){const ss=(D&&D.streaks)||[];if(!ss.length)return '';if(SEL>=ss.length)SEL=0;const s=ss[SEL],xp=xpOf(ss),lv=lvlOf(xp),[c1,c2]=col(s.category);
- const next=SPX.find(m=>m[0]>(s.count||0)),wd=new Date().toLocaleDateString(undefined,{weekday:'short'});
  return `<section class="cp" aria-label="Your streak">
- <div class="cp-stats"><span class="cp-av">${typeof spark==='function'?spark('happy',46):''}</span>
-  <span class="cp-st s1">${icStar(24,'#FF9F1C')}<b>${s.count||0}</b></span><span class="cp-st s2"><i class="cp-gemi"></i><b>${xp.toLocaleString()}</b></span><span class="cp-st s3"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z" fill="#5BC0FF"/><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10z" fill="#3BA3E8"/></svg><b>${s.shields||0}</b></span></div>
+ <div class="cp-stats"><span class="cp-av">${typeof spark==='function'?spark(s.checkedToday?'happy':'eager',46):''}</span>
+  <span class="cp-st s1" title="Day streak">${icStar(24,'#FF9F1C')}<b>${s.count||0}</b><small>days</small></span><span class="cp-st s2" title="XP"><i class="cp-gemi"></i><b>${xp.toLocaleString()}</b><small>XP</small></span><span class="cp-st s3" title="Shields"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z" fill="#5BC0FF"/><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10z" fill="#3BA3E8"/></svg><b>${s.shields||0}</b><small>shields</small></span></div>
  ${ss.length>1?`<div class="cp-pick">${ss.map((x,i)=>`<button class="${i===SEL?'on':''}" data-cpsel="${i}" style="--c1:${col(x.category)[0]}">${esc(x.title)}</button>`).join('')}</div>`:''}
  <div class="cp-banner" style="--c1:${c1};--c2:${c2}"><small>Level ${lv} · ${rk(lv)}</small><b>${esc(s.title||'My streak')}</b></div>
- <div class="cp-body"><div class="cp-side"><div class="cp-tile t1"><span>${typeof spark==='function'?spark(s.count?'happy':'eager',54):''}</span><b>${s.count||0} day${s.count===1?'':'s'}</b></div>
-   <div class="cp-tile t2"><span><svg viewBox="0 0 24 24" width="40" height="40"><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10-4-1.6-7-5.4-7-10V6z" fill="#7DD3FC"/><path d="M12 3l7 3v5c0 4.6-3 8.4-7 10z" fill="#38BDF8"/><path d="M9 12l2 2 4-4" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><b>${s.shields||0} shield${s.shields===1?'':'s'}</b></div>
-   <div class="cp-tile t3"><span class="cp-wd">${s.checkedToday?icCheck(30):icStar(30,'#FFD34D')}</span><b>${esc(wd)}</b></div></div>
-  ${path(s)}</div>
- ${next?`<div class="cp-next"><i></i><span>${next[0]-(s.count||0)} more day${next[0]-(s.count||0)===1?'':'s'} to ${next[1]}</span><i></i></div>`:''}
+ ${sky(s)}${chart(s)}
  </section>`}
 function tiers(D){const ss=(D&&D.streaks)||[];if(!ss.length)return '';const xp=xpOf(ss),lv=lvlOf(xp),cur=40*Math.pow(lv-1,2),nx=40*Math.pow(lv,2),p=Math.max(4,Math.round((xp-cur)/(nx-cur)*100));
  const start=Math.max(0,Math.min(lv-1,RANKS.length-4)),show=RANKS.slice(start,start+4);
