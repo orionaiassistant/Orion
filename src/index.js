@@ -1,8 +1,8 @@
 import { billingWebhook } from './billing.js';
 import { VOICES, speak } from './voice.js';
 // Orion on Cloudflare: one Worker serves the website (static assets), the API, the admin API and the Claude/ChatGPT connector.
-import { json, bad, str, id, now, addMs, all, first, run, setCookie, sha256, token, emailOk, parseJSON, limited, ipHash, clientIp, makeRef, encryptText, HttpError } from './lib.js';
-import { userApi, deviceApi } from './api.js';
+import { json, bad, str, id, now, addMs, all, first, run, setCookie, sha256, token, emailOk, parseJSON, limited, ipHash, clientIp, makeRef, encryptText, HttpError, sendMail } from './lib.js';
+import { userApi, deviceApi, welcomeEmail } from './api.js';
 import { adminApi } from './admin.js';
 import { mcp } from './mcp.js';
 import { sendDueEmails } from './mailer.js';
@@ -62,6 +62,15 @@ async function publicApi(req, env, url, ctx) {
     const ref = makeRef('SUP'); await run(env.DB, `INSERT INTO support_tickets(id,ref,email,type,subject,body,ip_hash) VALUES(?,?,?,?,?,?,?)`, id('k_'), ref, b.email, type, s, body, ih); return json({ ref }, 201);
   }
   if (p === '/api/voice/preview' && m === 'POST') return voicePreview(req, env, ctx);
+  if (p === '/api/ops/email-preview' && m === 'GET') {           // one-time preview link: sends the welcome email to the owner admin only
+    const th = await sha256(url.searchParams.get('t') || ''), row = await first(env.DB, `SELECT value FROM site_content WHERE key='ops_preview'`);
+    const v = row && parseJSON(row.value, null); if (!v || v.hash !== th || v.used || Date.parse(v.expires) < Date.now()) return json({ ok: false, error: 'This preview link has expired.' }, 410);
+    await run(env.DB, `UPDATE site_content SET value=? WHERE key='ops_preview'`, JSON.stringify({ ...v, used: true }));
+    const ad = await first(env.DB, `SELECT email FROM admins WHERE role='super_admin' AND disabled=0 ORDER BY created_at LIMIT 1`); if (!ad) return json({ ok: false, error: 'No admin found.' }, 404);
+    const w = welcomeEmail(env, { name: 'Brandon', link: `${env.APP_URL}/#orion`, climate: false, confirmDays: 7 });
+    const ok = await sendMail(env, ad.email, w.subject + ' (preview)', w.text, w.html);
+    return json({ ok, sentTo: ad.email.replace(/^(.).*(@.*)$/, '$1•••$2') });
+  }
   if (p === '/api/auth/verify' && m === 'GET') {                // confirm-your-email link from the welcome email
     const th = await sha256(url.searchParams.get('t') || ''), pc = await first(env.DB, `SELECT user_id,kind FROM pairing_codes WHERE code_hash=? AND used_at IS NULL AND expires_at>? AND kind LIKE 'verify:%'`, th, now());
     if (!pc) return Response.redirect(`${env.APP_URL}/#orion?verified=expired`, 302);

@@ -229,6 +229,14 @@ export async function adminApi(req, env, url) {
     return json({ ...tot, today: (days.find(d => d.day === today) || { n: 0 }).n, days, categories: cats, top, shieldsHeld: shields.n });
   }
   if (p === '/content' && m === 'GET') { await need(); return json(Object.fromEntries((await all(env.DB, `SELECT key,value,updated_at FROM site_content WHERE key IN ('announcement','maintenance','hero_sub','roadmap_note','pricing_note','faqs','features','climate')`)).map(r => [r.key, { value: parseJSON(r.value, null), updated_at: r.updated_at }]))); }
+  if (p === '/email/preview' && m === 'POST') {                // send yourself what users receive
+    const s = await need(), kind = body.kind === 'reset' ? 'reset' : 'welcome';
+    const { welcomeEmail } = await import('./api.js');
+    let ok;
+    if (kind === 'welcome') { const w = welcomeEmail(env, { name: (s.email || '').split('@')[0], link: `${env.APP_URL}/#orion`, confirmDays: 7 }); ok = await sendMail(env, s.email, w.subject + ' (preview)', w.text, w.html); }
+    else ok = await sendMail(env, s.email, 'Reset your Orion password (preview)', `Someone asked to reset the password for your Orion account.\n\n${env.APP_URL}/#signin\n\nThe link works once, for 30 minutes. If this wasn't you, ignore this email; your password stays the same.`);
+    await audit(s, 'email_preview', kind); return json({ ok, to: s.email, detail: ok ? `Sent the ${kind} email to ${s.email}.` : 'Sending failed. Check the email service in System.' });
+  }
   if (p === '/email/test' && m === 'POST') {
     const s = await need(); const from = env.MAIL_FROM || 'Orion <hello@orionaiassistant.com>';
     if (!env.RESEND_API_KEY && !env.EMAIL) return json({ ok: false, detail: 'No email service is set up (RESEND_API_KEY is missing).' });
