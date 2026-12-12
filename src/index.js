@@ -62,6 +62,13 @@ async function publicApi(req, env, url, ctx) {
     const ref = makeRef('SUP'); await run(env.DB, `INSERT INTO support_tickets(id,ref,email,type,subject,body,ip_hash) VALUES(?,?,?,?,?,?,?)`, id('k_'), ref, b.email, type, s, body, ih); return json({ ref }, 201);
   }
   if (p === '/api/voice/preview' && m === 'POST') return voicePreview(req, env, ctx);
+  if (p === '/api/auth/verify' && m === 'GET') {                // confirm-your-email link from the welcome email
+    const th = await sha256(url.searchParams.get('t') || ''), pc = await first(env.DB, `SELECT user_id,kind FROM pairing_codes WHERE code_hash=? AND used_at IS NULL AND expires_at>? AND kind LIKE 'verify:%'`, th, now());
+    if (!pc) return Response.redirect(`${env.APP_URL}/#orion?verified=expired`, 302);
+    await run(env.DB, `UPDATE pairing_codes SET used_at=? WHERE code_hash=?`, now(), th);
+    await run(env.DB, `UPDATE users SET email_verified_at=coalesce(email_verified_at,?) WHERE id=? AND email=?`, now(), pc.user_id, pc.kind.slice(7));
+    return Response.redirect(`${env.APP_URL}/#orion?verified=1`, 302);
+  }
   if (p === '/api/signin/verify' && m === 'GET') {               // optional email link: same Orion on another device
     const th = await sha256(url.searchParams.get('t') || ''), pc = await first(env.DB, `SELECT user_id,kind FROM pairing_codes WHERE code_hash=? AND used_at IS NULL AND expires_at>? AND kind LIKE 'email:%'`, th, now());
     if (!pc) return Response.redirect(`${env.APP_URL}/#signin?expired=1`, 302);

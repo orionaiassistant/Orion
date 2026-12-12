@@ -1,5 +1,5 @@
 // Routes for people using Orion. No sign-up is required: the first visit creates a private account tied to the browser.
-import { json, bad, str, id, now, addMs, all, first, run, cookies, setCookie, sha256, token, emailOk, parseJSON, limited, ipHash, clientIp, sendMail, emailHtml, encryptText, HttpError } from './lib.js';
+import { json, bad, str, id, now, addMs, all, first, run, cookies, setCookie, sha256, token, emailOk, parseJSON, limited, ipHash, clientIp, sendMail, emailHtml, encryptText, HttpError, hashPassword, checkPassword } from './lib.js';
 import { TOOLS, TOOL, availableTools, permissionsFor, useTool, execute, log, defaultMode } from './tools.js';
 import { chat, SYSTEM, modeGuide } from './ai.js';
 import { aiApi, route as aiRoute, aiPrefs } from './providers.js';
@@ -49,6 +49,56 @@ export async function userApi(req, env, url, ctx) {
       const sub = await first(env.DB, `SELECT status FROM subscriptions WHERE user_id=? AND status='active' LIMIT 1`, uid);
       const fo = await founderOf(env, uid), bd = await badgesFor(env, [uid]);
       return json({ id: uid, email: u.email, signedIn: !!u.email, agents, secondAgent: !!sub, founder: fo, badges: bd[uid] || [], prefs: parseJSON(u.prefs, {}), ai: !!env.AI || !!(await first(env.DB, `SELECT default_model FROM ai_config WHERE id=1`))?.default_model, aiMode: aiPrefs(u).mode });
+    }
+    // ---- accounts: email + password, and secure reset links ----
+    if (p.startsWith('/api/auth/') && m === 'POST') {
+      const pwProblem = pw => typeof pw !== 'string' || pw.length < 8 ? 'Use at least 8 characters.' : pw.length > 200 ? 'That password is too long.' : !/[A-Za-z]/.test(pw) || !/\d/.test(pw) ? 'Use at least one letter and one number.' : /^(password|12345678|qwerty12|orion123)/i.test(pw) ? 'Pick something harder to guess.' : '';
+      const ip = await ipHash(clientIp(req), env.SESSION_SALT || '');
+      const startSession = async userId => { const t = token(); await run(env.DB, `INSERT INTO user_sessions(token_hash,user_id,expires_at) VALUES(?,?,?)`, await sha256(t), userId, addMs(31536000e3)); return setCookie('__Host-orion_sid', t, 31536000); };
+      if (p === '/api/auth/signup') {
+        const email = str(body.email, 160).toLowerCase().trim(), name = str(body.name, 80).trim(), pw = body.password;
+        if (!emailOk(email)) bad("That email doesn't look right."); const pp = pwProblem(pw); if (pp) bad(pp);
+        if (await limited(env, 'signup:' + ip, 10, 3600e3)) bad('Too many sign-ups from here. Try again later.', 429);
+        if (await first(env.DB, `SELECT id FROM users WHERE email=?`, email)) bad('There is already an account with that email. Log in instead.', 409);
+        const me = await first(env.DB, `SELECT email FROM users WHERE id=?`, uid);
+        let userId = uid; if (me?.email) { userId = id('u_'); await run(env.DB, `INSERT INTO users(id) VALUES(?)`, userId); }
+        await run(env.DB, `UPDATE users SET email=?,password_hash=?,name=coalesce(?,name) WHERE id=?`, email, await hashPassword(pw), name || null, userId);
+        const cookie = userId === uid ? null : await startSession(userId);
+        // welcome email with a confirm link (optional; the account works right away)
+        const t = token(); await run(env.DB, `INSERT INTO pairing_codes(code_hash,user_id,kind,expires_at) VALUES(?,?,?,?)`, await sha256(t), userId, 'verify:' + email, addMs(7 * 864e5));
+        const cl = parseJSON((await first(env.DB, `SELECT value FROM site_content WHERE key='climate'`))?.value, null);
+        const w = welcomeEmail(env, { name, link: `${env.APP_URL}/api/auth/verify?t=${t}`, climate: !!(cl && cl.on), confirmDays: 7 });
+        ctx.waitUntil(sendMail(env, email, w.subject, w.text, w.html));
+        return json({ ok: true, email, name }, 201, cookie ? { 'Set-Cookie': cookie } : {});
+      }
+      if (p === '/api/auth/login') {
+        const email = str(body.email, 160).toLowerCase().trim(), pw = String(body.password || '');
+        if (await limited(env, 'login:' + email, 8, 15 * 60e3) || await limited(env, 'loginip:' + ip, 30, 15 * 60e3)) bad('Too many tries. Wait a few minutes, or reset your password.', 429);
+        const u = await first(env.DB, `SELECT id,name,password_hash,status FROM users WHERE email=?`, email);
+        const ok = u && u.status === 'active' && u.password_hash && await checkPassword(pw, u.password_hash);
+        if (!ok) { if (u && !u.password_hash) bad('This account was made with an email link. Use "Forgot password" to set one.', 401); bad('That email and password don\'t match.', 401); }
+        return json({ ok: true, email, name: u.name || '' }, 200, { 'Set-Cookie': await startSession(u.id) });
+      }
+      if (p === '/api/auth/forgot') {
+        const email = str(body.email, 160).toLowerCase().trim(); if (!emailOk(email)) bad("That email doesn't look right.");
+        if (await limited(env, 'forgot:' + email, 4, 3600e3) || await limited(env, 'forgotip:' + ip, 20, 3600e3)) bad('Too many requests. Try again later.', 429);
+        const u = await first(env.DB, `SELECT id FROM users WHERE email=? AND status='active'`, email);
+        if (u) { const t = token(); await run(env.DB, `INSERT INTO user_password_resets(token_hash,user_id,expires_at) VALUES(?,?,?)`, await sha256(t), u.id, addMs(30 * 60e3));
+          const link = `${env.APP_URL}/#reset/${t}`;
+          ctx.waitUntil(sendMail(env, email, 'Reset your Orion password', `Someone asked to reset the password for your Orion account.\n\n${link}\n\nThe link works once, for 30 minutes. If this wasn't you, ignore this email; your password stays the same.`)); }
+        return json({ ok: true, message: 'If that email has an account, a reset link is on its way.' });
+      }
+      if (p === '/api/auth/reset') {
+        const th = await sha256(str(body.token, 200)), pw = body.password, pp = pwProblem(pw); if (pp) bad(pp);
+        const r = await first(env.DB, `SELECT user_id FROM user_password_resets WHERE token_hash=? AND used_at IS NULL AND expires_at>?`, th, now()); if (!r) bad('This reset link has expired or was already used. Ask for a new one.', 400);
+        await run(env.DB, `UPDATE user_password_resets SET used_at=? WHERE token_hash=?`, now(), th);
+        await run(env.DB, `UPDATE users SET password_hash=?,email_verified_at=coalesce(email_verified_at,?) WHERE id=?`, await hashPassword(pw), now(), r.user_id);
+        await run(env.DB, `DELETE FROM user_sessions WHERE user_id=?`, r.user_id);
+        const u = await first(env.DB, `SELECT email,name FROM users WHERE id=?`, r.user_id);
+        return json({ ok: true, email: u.email, name: u.name || '' }, 200, { 'Set-Cookie': await startSession(r.user_id) });
+      }
+      if (p === '/api/auth/logout') { const c = cookies(req)['__Host-orion_sid']; if (c) await run(env.DB, `DELETE FROM user_sessions WHERE token_hash=?`, await sha256(c)); return json({ ok: true }, 200, { 'Set-Cookie': setCookie('__Host-orion_sid', '', 0) }); }
+      bad('Not found', 404);
     }
     if (p === '/api/signin' && m === 'POST') {                     // optional: lets the same Orion follow you to another device
       const email = str(body.email, 160).toLowerCase(); if (!emailOk(email)) bad("That email doesn't look right.");
@@ -315,7 +365,7 @@ export async function deviceApi(req, env, url) {
 }
 
 /* the welcome email: what Orion does, how to start, and that you stay in charge */
-export function welcomeEmail(env, { name = '', link, climate = false }) {
+export function welcomeEmail(env, { name = '', link, climate = false, confirmDays = 0 }) {
   const app = env.APP_URL || 'https://orionaiassistant.com', hi = name ? `Hi ${name.split(/\s+/)[0]},` : 'Hi there,';
   const feats = [['Emails you reminders', 'Say "Email me a reminder to pay rent on Friday" and it lands in your inbox right on time.'], ['Plans your day', 'Ask "What should I focus on today?" and get a short, doable list.'], ['Remembers what matters', 'Birthdays, preferences, ideas. You can see, fix or delete anything it remembers.'], ['Researches anything', 'Clear answers with the key points first, and sources when it matters.'], ['Talks with you', 'Tap Talk and speak naturally. Orion answers out loud, and you can interrupt anytime.'], ['Builds as you talk', 'Plans, checklists, budgets and charts appear in your workspace.'], ['Keeps you going', 'Daily streaks with Sparky, shields for busy days, and friends to cheer you on.']];
   const tries = ['Email me a reminder to call Mom Sunday at 5', 'What should I focus on today?', 'Plan my week', 'Help me save $1,000 by June'];
@@ -326,7 +376,7 @@ ${h2('Try saying')}<p style="margin:0">${tries.map(t => `<span style="display:in
 ${h2('You stay in charge')}<p style="margin:0 0 10px;font-size:14.5px;line-height:1.6;color:#475569">Orion always asks before it sends, buys or deletes anything. Your conversations and memories are yours, and you can pause or delete them anytime.</p>
 ${h2('Plans')}<p style="margin:0 0 10px;font-size:14.5px;line-height:1.6;color:#475569"><b style="color:#0F172A">Free:</b> your own Orion, no credit card. <b style="color:#0F172A">Orion Plus ($9.99/month):</b> a second Orion that teams up with the first. <b style="color:#0F172A">Founders:</b> a one-time contribution for a badge that stays next to your name.${climate ? ' And 1% of what Orion earns goes to permanent carbon removal.' : ''}</p>
 <p style="margin:22px 0 0;font-size:14.5px;line-height:1.6;color:#475569">Got an idea or need help? Share it anytime at <a href="${app}/#ideas" style="color:#2563EB">Suggest a feature</a>.<br><br>Welcome aboard,<br><b style="color:#0F172A">The Orion team</b></p>`;
-  const html = emailHtml(env, { title: 'Welcome to Orion', intro: `${hi} your personal assistant is ready. Confirm your email so your Orion stays safe and follows you to any device.`, cta: { label: 'Confirm my email', url: link }, blocks, footer: 'The confirm button works for 20 minutes. If it expires, sign in again to get a new one.' });
-  const text = `${hi}\n\nWelcome to Orion. Confirm your email (link works for 20 minutes):\n${link}\n\nWhat Orion can do:\n${feats.map(f => `- ${f[0]}: ${f[1]}`).join('\n')}\n\nTry saying: ${tries.map(t => `"${t}"`).join(', ')}\n\nYou stay in charge: Orion always asks before it sends, buys or deletes anything.\n\nIdeas or questions? ${app}/#ideas\n\nThe Orion team\n${app}`;
+  const html = emailHtml(env, { title: 'Welcome to Orion', intro: `${hi} your personal assistant is ready. Tap below to confirm your email, so we can always help you get back in.`, cta: { label: 'Confirm my email', url: link }, blocks, footer: confirmDays ? `The confirm button works for ${confirmDays} days. Your account already works without it.` : 'The confirm button works for 20 minutes. If it expires, sign in again to get a new one.' });
+  const text = `${hi}\n\nWelcome to Orion. Confirm your email:\n${link}\n\nWhat Orion can do:\n${feats.map(f => `- ${f[0]}: ${f[1]}`).join('\n')}\n\nTry saying: ${tries.map(t => `"${t}"`).join(', ')}\n\nYou stay in charge: Orion always asks before it sends, buys or deletes anything.\n\nIdeas or questions? ${app}/#ideas\n\nThe Orion team\n${app}`;
   return { subject: 'Welcome to Orion', html, text };
 }
