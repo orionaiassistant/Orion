@@ -19,7 +19,7 @@ function draw8(o,now){const el=o.el,cv=o.cv,ctx=o.ctx,rect=el.getBoundingClientR
  const k=NXC.rm?1:1-Math.exp(-dt*2.2),tg=PAL[st]||PAL.idle;o.p8=o.p8||tg.map(c=>c.slice());for(let j=0;j<5;j++)for(let i=0;i<3;i++)o.p8[j][i]=lerp(o.p8[j][i],tg[j][i],k);
  const want=x=>x?1:0;o.thk=lerp(o.thk||0,want(st==='thinking'),k);o.spk=lerp(o.spk||0,want(st==='speaking'),k);o.lis=lerp(o.lis||0,want(st==='listening'||st==='calling'),k);o.exe=lerp(o.exe||0,want(st==='executing'),k);
  o.bloom=(o.bloom||0)*Math.exp(-dt*1.5);
- const P=o.p8,R=W/2,t=NXC.rm?0:now/1000+o.seed,small=W<120;o.rot=(o.rot||o.seed)+dt*(.18+o.thk*.6+o.exe*.5)*(NXC.rm?0:1);
+ const P=o.p8,R=W/2,t=NXC.rm?0:now/1000+o.seed,small=W<36;o.rot=(o.rot||o.seed)+dt*(.18+o.thk*.6+o.exe*.5)*(NXC.rm?0:1);
  ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,W,W);if(!o.on8){o.on8=1;el.classList.add('o8on')}
  ctx.save();ctx.beginPath();ctx.arc(R,R,R*.97,0,6.283);ctx.clip();
  // glass body: clear center, deeper toward the edge
@@ -28,10 +28,10 @@ function draw8(o,now){const el=o.el,cv=o.cv,ctx=o.ctx,rect=el.getBoundingClientR
  // a small, defined core glow behind the belt (no clouds)
  g=ctx.createRadialGradient(R,R,0,R,R,R*.42);g.addColorStop(0,rgba(mix(P[2],[255,255,255],.4),.32+o.spk*o.lv*.3+o.bloom*.3));g.addColorStop(1,rgba(P[2],0));ctx.fillStyle=g;ctx.fillRect(0,0,W,W);
  // the technical heart: a crisp wireframe globe, turning slowly
- const tilt=.42,ct=Math.cos(tilt),stl=Math.sin(tilt),Rr=R*.8,lw=Math.max(.7,R*.007);
+ const tilt=.42,ct=Math.cos(tilt),stl=Math.sin(tilt),Rr=R*.8,lw=Math.max(W<140?1:.7,R*.007),mini=W<140;
  const pr=(x,y,z)=>{const y1=y*ct-z*stl,z1=y*stl+z*ct;return [R+x*Rr,R+y1*Rr,z1]};
  const line=(pts,alpha)=>{for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i],f=(a[2]+b[2])/2;ctx.strokeStyle=rgba(P[2],alpha*(f>0?1:.5));ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke()}};
- ctx.lineWidth=lw;const A0=small?.16:.2+o.thk*.12+o.exe*.12;
+ ctx.lineWidth=lw;const A0=small?.16:(mini?.34:.2)+o.thk*.12+o.exe*.12;
  for(let m=0;m<(small?2:3);m++){const ph=o.rot+m*Math.PI/(small?2:3),pts=[];for(let i=0;i<=72;i++){const v=Math.PI*2*i/72;pts.push(pr(Math.cos(v)*Math.sin(ph),Math.sin(v),Math.cos(v)*Math.cos(ph)))}line(pts,A0)}
  for(const lat of (small?[0]:[-.5,0,.5])){const r=Math.cos(lat*Math.PI/2*1.0),y=Math.sin(lat*Math.PI/2),pts=[];for(let i=0;i<=48;i++){const a=i/48*6.283;pts.push(pr(Math.cos(a)*r,y,Math.sin(a)*r))}line(pts,A0*.9)}
  // an orbit ring with a moving point of light
@@ -41,9 +41,9 @@ function draw8(o,now){const el=o.el,cv=o.cv,ctx=o.ctx,rect=el.getBoundingClientR
  if(o.lis>.02)for(let i=0;i<2;i++){const u=((t*.55+i/2)%1);ctx.beginPath();ctx.arc(R,R,R*(.2+u*.75+o.lv*.06),0,6.283);ctx.lineWidth=lw*1.4;ctx.strokeStyle=rgba(P[2],(1-u)*.6*o.lis);ctx.stroke()}
  // the belt: three crisp stars with fine glints
  BELT.forEach(([x,y,m],i)=>{const px=R+x*R,py=R+y*R;let lit=o.spk*(.3+o.lv*.9)+o.bloom*.6+o.thk*Math.pow(Math.max(0,Math.sin(t*3.4-i*1.15)),6);if(o.exe>.02)lit+=o.exe*Math.pow(Math.max(0,Math.sin(t*2.6-i*1.4)),4)*.8;
-  const r=R*.052*m*(1+lit*.15);g=ctx.createRadialGradient(px,py,0,px,py,r*2.2);g.addColorStop(0,rgba([255,255,255],.45+lit*.3));g.addColorStop(1,rgba([255,255,255],0));ctx.fillStyle=g;ctx.fillRect(px-r*2.3,py-r*2.3,r*4.6,r*4.6);
+  const r=R*.052*m*(1+lit*.15)*(mini?1.25:1);g=ctx.createRadialGradient(px,py,0,px,py,r*2.2);g.addColorStop(0,rgba([255,255,255],.45+lit*.3));g.addColorStop(1,rgba([255,255,255],0));ctx.fillStyle=g;ctx.fillRect(px-r*2.3,py-r*2.3,r*4.6,r*4.6);
   ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(px,py,r*.62,0,6.283);ctx.fill();
-  if(!small){const L=r*(1.7+lit*.8);ctx.strokeStyle=rgba([255,255,255],.75);ctx.lineWidth=Math.max(.8,R*.008);ctx.beginPath();ctx.moveTo(px-L,py);ctx.lineTo(px+L,py);ctx.moveTo(px,py-L);ctx.lineTo(px,py+L);ctx.stroke()}});
+  if(!small){const L=r*(1.7+lit*.8)*(mini?1.25:1);ctx.strokeStyle=rgba([255,255,255],.75);ctx.lineWidth=Math.max(.8,R*.008);ctx.beginPath();ctx.moveTo(px-L,py);ctx.lineTo(px+L,py);ctx.moveTo(px,py-L);ctx.lineTo(px,py+L);ctx.stroke()}});
  // glass: edge depth, a sharp highlight and a small glint
  g=ctx.createRadialGradient(R,R,R*.7,R,R,R);g.addColorStop(0,'rgba(0,0,20,0)');g.addColorStop(1,'rgba(0,0,20,.35)');ctx.fillStyle=g;ctx.fillRect(0,0,W,W);
  ctx.beginPath();ctx.ellipse(R*.78,R*.42,R*.42,R*.2,-.5,0,6.283);g=ctx.createLinearGradient(R*.5,R*.25,R*.95,R*.62);g.addColorStop(0,'rgba(255,255,255,.55)');g.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=g;ctx.fill();
