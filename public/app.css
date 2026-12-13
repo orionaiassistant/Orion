@@ -4422,3 +4422,7 @@ img.bmk9{box-shadow:none!important;filter:none}
 .mjump{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translate(-50%,12px);z-index:40;width:40px;height:40px;border-radius:50%;border:1px solid #E2E8F0;background:#fff;color:#1E3A8A;display:grid;place-items:center;box-shadow:0 10px 24px -10px rgba(15,23,42,.35);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;cursor:pointer}
 .mjump.on{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
 @media (min-width:900px){.mjump{bottom:120px}}
+/* v98: small orbs are clipped to a perfect circle, so nothing square can ever show around them (iPhone Safari) */
+.nx.nxmini,.mj .nx,.jhead .nx,.nx.sm,.orbl,.bml,img.bmk9{clip-path:circle(50% at 50% 50%);-webkit-clip-path:circle(50% at 50% 50%);border-radius:50%;background:transparent!important;box-shadow:none!important;filter:none!important}
+.nx.nxmini::after,.nx.nxmini::before,.mj .nx::before,.jhead .nx::before{display:none!important}
+.nx.nxmini canvas,.mj .nx canvas{border-radius:50%;background:transparent!important}
