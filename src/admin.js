@@ -118,6 +118,16 @@ export async function adminApi(req, env, url) {
   }
   const ADMIN_SYS = `You are Orion, speaking privately with the person who runs the Orion app (the admin). You have live numbers from Orion's database, given below as JSON.
 Rules: only state numbers that are in the data; if something isn't in the data, say you don't have it. Never invent users, quotes or figures. People are counted, never named. Be brief, warm and useful, like a sharp chief of staff. Plain text, no markdown headings; short lines are fine.`;
+
+  /* visits by country for the admin map: everyone who opened Orion (visitors), and who made an account */
+  if (p === '/visits' && m === 'GET') {
+    await need();
+    const r = url.searchParams.get('range'), days = r === '1' ? 1 : r === '7' ? 7 : r === '30' ? 30 : 0;
+    const since = days ? ago(days) : '0000';
+    const rows = await all(env.DB, `SELECT country code, count(*) visitors, sum(email IS NOT NULL) accounts, sum(last_active_at>?) active7 FROM users WHERE status<>'deleted' AND country IS NOT NULL AND created_at>? GROUP BY 1 ORDER BY 2 DESC`, ago(7), since).catch(() => []);
+    const unk = await first(env.DB, `SELECT count(*) n FROM users WHERE status<>'deleted' AND country IS NULL AND created_at>?`, since).catch(() => ({ n: 0 }));
+    return json({ range: days || 'all', countries: rows.map(x => ({ code: x.code, name: COUNTRY(x.code), visitors: x.visitors, accounts: x.accounts || 0, active7: x.active7 || 0 })), unknown: unk?.n || 0 });
+  }
   if (p === '/briefing' && m === 'GET') {
     const s = await need(), fin = can(s, 'billing'), st = await adminStats(fin);
     const cacheKey = 'admin_brief_' + (fin ? 'f' : 'n'), cached = await first(env.DB, `SELECT value,updated_at FROM site_content WHERE key=?`, cacheKey).catch(() => null);

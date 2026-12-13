@@ -43,3 +43,8 @@ r = await adm('POST', '/assistant', { messages: [{ role: 'user', content: 'How m
 ok(r.status === 200 && typeof r.body.reply === 'string', 'admin Orion answers');
 r = await adm('POST', '/assistant', { messages: [] }); ok(r.status === 400, 'admin Orion needs a question');
 const u2 = await call('GET', '/api/me'); ok(u2.status === 200, 'session still works with the country column');
+
+sqlite.prepare(`UPDATE users SET country='CA' WHERE id<>?`).run(uid);
+r = await adm('GET', '/visits?range=all');
+ok(r.status === 200 && r.body.countries.some(c => c.code === 'US' && c.name === 'United States'), 'visits map: countries with names');
+r = await adm('GET', '/visits?range=1'); ok(r.status === 200 && Array.isArray(r.body.countries), 'visits map: range works');
