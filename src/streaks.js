@@ -196,11 +196,13 @@ export async function sendStreakEvening(env, { pushTo, limited }) {
   for (const [uid, list] of by) {
     let parts; try { parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: list[0].tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value])); } catch { continue; }
     if (+parts.hour !== 20) continue;
-    const day = `${parts.year}-${parts.month}-${parts.day}`, yday = dayStr(dayNum(day) - 1);
+    // a streak day runs 4 AM to 4 AM local (same rule as the app), so at 8 PM it is still today's date
+    const sd = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: list[0].tz, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(Date.now() - 4 * 36e5)).map(x => [x.type, x.value]));
+    const day = `${sd.year}-${sd.month}-${sd.day}`, yday = dayStr(dayNum(day) - 1);
     const risk = list.filter(r => r.last_day === yday).sort((a, b) => b.count - a.count)[0];
     if (!risk) continue;
     if (await limited(env, `stk-eve:${uid}:${day}`, 1, DAY)) continue;
-    const ok = await pushTo(env, uid, { title: `Keep your ${risk.count}-day streak`, body: `"${String(risk.title).slice(0, 60)}" ends at midnight. One check-in keeps it going.`, url: '/#streaks' }).catch(() => false);
+    const ok = await pushTo(env, uid, { title: `Keep your ${risk.count}-day streak`, body: `"${String(risk.title).slice(0, 60)}" is still open tonight. One check-in keeps it going.`, url: '/#streaks' }).catch(() => false);
     if (ok) sent++;
   }
   return sent;
