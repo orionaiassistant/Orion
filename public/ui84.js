@@ -8,7 +8,7 @@
   <div class="bf-row"><span class="bf-lab">Send to</span><div class="bf-ch">${[["web","Chat","chat"],["email","Email","mail"]].map(([c,l,i])=>`<button type="button" class="${b.ch[c]?"on":""}" data-a="bfch" data-id="${b.id}" data-c="${c}" aria-pressed="${!!b.ch[c]}">${ic(i,15)}${l}</button>`).join("")}</div></div>
  </div></div>`}briefings=function(){const a=A(),t=a.briefTopics||"";return setTimeout(loadTopics,0),PH("Daily briefings","Short updates on what matters to you, at the times you pick.")+`<div class="bfw">
  <div class="card bt-card"><div class="bt-h"><span class="bt-i">${ic("sparkle",18)}</span><div><h3>What should briefings cover?</h3><p class="small">Write it like you'd tell a friend. Orion uses this in every briefing and when you ask for one in chat.</p></div></div>
- <textarea id="btopics" maxlength="300" rows="3" placeholder="e.g. My classes and due dates, the weather, and one headline about tech.">${esc(t)}</textarea>
+ <textarea id="btopics" maxlength="600" rows="3" placeholder="e.g. My classes and due dates, the weather, and one headline about tech.">${esc(t)}</textarea>
  <div class="bt-sugg">${SUGG.map(s=>`<button type="button" class="chip" data-a="btsug" data-v="${esc(s)}">+ ${s}</button>`).join("")}</div>
  <button class="btn bt-save" data-a="btsave">Save topics</button></div>
  <div class="bf-list">${a.briefings.map(card).join("")}</div>

@@ -130,8 +130,8 @@ export async function userApi(req, env, url, ctx) {
     if (p === '/api/tools/run' && m === 'POST') return json(await useTool(env, uid, body.tool, body.args || {}, { via: 'app' }));
     // ---- assistant: uses a model only when one is configured; otherwise the app answers with its own engine ----
     if (p === '/api/assist' && m === 'POST') {
-      const text = str(body.text, 4000); if (!text) bad('Say something first.');
-      if (await limited(env, 'assist:' + uid, 60, 3600e3)) bad('Orion needs a short break. Try again in a few minutes.', 429);
+      const text = str(body.text, 12000); if (!text) bad('Say something first.');
+      if (await limited(env, 'assist:' + uid, 200, 3600e3)) bad('That is a lot of messages in one hour. Give Orion a few minutes, then keep going.', 429);
       const prefs = prefsOf(u), agents = await all(env.DB, `SELECT id,name,is_second,mode,status,role,instructions FROM agents WHERE user_id=? AND status<>'disabled' ORDER BY is_second`, uid);
       const agent = agents.find(a => a.id === body.agentId) || agents[0], second = agents.find(a => a.is_second && a.id !== agent?.id);
       if (agent?.is_second && (agent.status === 'locked' || !(await hasPlus(env, uid)))) bad('Your second Orion is locked until Orion Plus is active again. Everything it knows is kept.', 402);

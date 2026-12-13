@@ -143,7 +143,7 @@ export async function streakApi(env, req, p, m, body, u) {
       return json({ ok: true, kind });
     }
     if (act === 'note') {
-      const note = str(body.note, 140), mood = ['great', 'good', 'okay', 'tough'].includes(body.mood) ? body.mood : null;
+      const note = str(body.note, 280), mood = ['great', 'good', 'okay', 'tough'].includes(body.mood) ? body.mood : null;
       const r = await run(env.DB, `UPDATE streak_days SET note=?,mood=? WHERE streak_id=? AND user_id=? AND day=? AND kind='done'`, note || null, mood, sid, uid, d);
       if (!r.meta?.changes) bad('Check in first, then add a note.', 409);
       return json({ ok: true });
