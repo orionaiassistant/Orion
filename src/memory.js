@@ -126,6 +126,30 @@ export async function memoryApi(env, req, p, m, body, u) {
     if (env.FILES) for (const f of await all(env.DB, `SELECT file_key FROM knowledge WHERE user_id=? AND file_key IS NOT NULL`, uid)) try { await env.FILES.delete(f.file_key); } catch { }
     return json({ ok: true });
   }
+
+  /* Delete my account (self-serve, as the Privacy Policy promises). Removes the person's content and
+     sign-in data, leaves friends' shared streaks/projects intact without them, and keeps only payment
+     records (subscriptions, contributions) that the business may need to keep. */
+  if (p === '/api/account/delete' && m === 'POST') {
+    if (String(body.confirm || '').trim().toLowerCase() !== 'delete my account') bad('Type "delete my account" to confirm.');
+    const sub = await first(env.DB, `SELECT status FROM subscriptions WHERE user_id=? AND status IN ('active','past_due') LIMIT 1`, uid).catch(() => null);
+    if (sub) bad('Please cancel Orion Plus first (Settings → Billing), so you are not charged again. Then delete your account.', 409);
+    const ids = [...(await all(env.DB, `SELECT 'm:'||id i FROM memories WHERE user_id=?`, uid)), ...(await all(env.DB, `SELECT 'k:'||id i FROM knowledge WHERE user_id=?`, uid))].map(x => x.i);
+    if (env.FILES) for (const f of await all(env.DB, `SELECT file_key FROM knowledge WHERE user_id=? AND file_key IS NOT NULL`, uid).catch(() => [])) try { await env.FILES.delete(f.file_key); } catch { }
+    await unindex(env, ids).catch(() => { });
+    const del = ['user_sessions', 'agents', 'calls', 'usage_events', 'reminders', 'goals', 'memories', 'tool_permissions', 'connections', 'devices', 'pairing_codes', 'missions', 'tasks', 'activity', 'connect_tokens',
+      'suggestions', 'support_tickets', 'messages', 'feedback', 'workflows', 'knowledge', 'agent_messages', 'provider_keys', 'outbox', 'hooks', 'streak_days', 'user_badges', 'feature_votes', 'push_subs',
+      'notif_inbox', 'tg_links', 'user_password_resets', 'project_events', 'voice_usage', 'streak_members', 'project_members'];
+    for (const t of del) await run(env.DB, `DELETE FROM ${t} WHERE user_id=?`, uid).catch(() => { });
+    for (const [t, c] of [['streak_nudges', 'from_id'], ['streak_nudges', 'to_id'], ['streak_cheers', 'from_id'], ['streak_cheers', 'to_id']]) await run(env.DB, `DELETE FROM ${t} WHERE ${c}=?`, uid).catch(() => { });
+    for (const [t, c] of [['streak_members', 'invited_by'], ['project_members', 'invited_by'], ['project_tasks', 'done_by'], ['project_tasks', 'assignee_id']]) await run(env.DB, `UPDATE ${t} SET ${c}=NULL WHERE ${c}=?`, uid).catch(() => { });
+    // shared things they owned: removed if no one else is in them, otherwise left for the others
+    await run(env.DB, `DELETE FROM streaks WHERE owner_id=? AND id NOT IN (SELECT streak_id FROM streak_members)`, uid).catch(() => { });
+    await run(env.DB, `DELETE FROM projects WHERE owner_id=? AND id NOT IN (SELECT project_id FROM project_members)`, uid).catch(() => { });
+    await run(env.DB, `UPDATE users SET status='deleted',email=NULL,name=NULL,username=NULL,password_hash=NULL,email_verified_at=NULL,prefs='{}',country=NULL,utm=NULL,telegram_chat=NULL,sms_own=NULL,sms_own_pending=NULL,
+      phone_number=NULL,phone_verified=NULL,phone_code=NULL,phone_code_exp=NULL,on_board=0,deletion_requested_at=? WHERE id=?`, now(), uid);
+    return new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json', 'Set-Cookie': '__Host-orion_sid=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0' } });
+  }
   if (p === '/api/memory/export' && m === 'GET') {
     const q = (t, cols = '*') => all(env.DB, `SELECT ${cols} FROM ${t} WHERE user_id=?`, uid);
     const data = { exportedAt: now(), note: 'Everything Orion keeps about you. Orion does not train models on this data.',
@@ -190,6 +214,7 @@ export async function memoryApi(env, req, p, m, body, u) {
     if (row.file_key && env.FILES) try { await env.FILES.delete(row.file_key); } catch { }
     await run(env.DB, `DELETE FROM knowledge WHERE id=?`, mt[1]); await unindex(env, ['k:' + mt[1]]); return json({ ok: true });
   }
+  if (p === '/api/history' && m === 'DELETE') { await run(env.DB, `DELETE FROM messages WHERE user_id=?`, uid); return json({ ok: true }); }
   if (p === '/api/history' && m === 'GET') return json(await all(env.DB, `SELECT id,agent_id,role,content,provider,created_at FROM messages WHERE user_id=? ORDER BY created_at DESC LIMIT 100`, uid));
   return null;
 }
