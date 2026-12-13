@@ -4403,3 +4403,12 @@ img.bmk9[data-c="#5B3FD0"]{filter:hue-rotate(38deg) saturate(1.15)}
 .fx-i.next .fx-go svg{stroke:#fff}
 .fx-box{transition:transform .15s,border-color .15s}.fx-box:hover{border-color:#6D5BFF!important;transform:scale(1.06)}
 .fx-i.done .fx-box{background:#16A34A!important;border-color:#16A34A!important;color:#fff}
+/* v96 */
+.nx.nxmini .nx-au{opacity:.45!important;inset:-22%!important}
+.nx.nxmini{vertical-align:middle}
+.stprof.has-u{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.stprof.has-u .stname{display:none;flex-basis:100%}
+.stprof.has-u.edit .stname{display:flex}
+.st-edit{border:0;background:none;color:var(--accent,#2F6BFF);font:600 14px var(--f);cursor:pointer;padding:6px 8px;border-radius:10px}
+.st-edit:hover{background:rgba(47,107,255,.08)}
+.sxh{margin:6px 0 18px}
