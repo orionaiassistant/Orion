@@ -6,7 +6,8 @@ import { userApi, deviceApi, welcomeEmail } from './api.js';
 import { adminApi } from './admin.js';
 import { mcp } from './mcp.js';
 import { sendDueEmails } from './mailer.js';
-import { sendDueReminders, telegramHook } from './notify.js';
+import { sendDueReminders, telegramHook, pushTo } from './notify.js';
+import { sendStreakEvening } from './streaks.js';
 import { TOOL, execute, log } from './tools.js';
 
 const CATS = ['New Features', 'AI Intelligence', 'Voice and Calling', 'Orb and Visual Design', 'Memory and Personalization', 'Integrations', 'Bug Reports', 'Other'];
@@ -139,6 +140,8 @@ export async function runJobs(env) {
     try { ran += await sendDueEmails(env); } catch (e) { console.error('outbox', e); }
     // reminders that came due: a free notification first, then a text or email
     try { ran += await sendDueReminders(env); } catch (e) { console.error('reminders', e); }
+    // 8 PM local: one push to keep a streak alive
+    try { ran += await sendStreakEvening(env, { pushTo, limited }); } catch (e) { console.error('streak evening', e); }
     // cloud tasks that were approved/queued (e.g. from missions or Claude) run here, with backoff between attempts
     const due = await all(env.DB, `SELECT * FROM tasks WHERE target='cloud' AND status='queued' AND (run_at IS NULL OR run_at<=?) ORDER BY created_at LIMIT 25`, now());
     for (const t of due) {

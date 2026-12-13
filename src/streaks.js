@@ -40,6 +40,10 @@ export async function streakApi(env, req, p, m, body, u) {
   const d = today(m === 'GET' ? { day: url.searchParams.get('day') } : body);
 
   if (p === '/api/streaks' && m === 'GET') {
+    // remember the person's time zone so evening "keep your streak" reminders arrive at their 8 PM
+    const tz = str(url.searchParams.get('tz'), 64);
+    if (tz) { let okTz = false; try { new Intl.DateTimeFormat('en-US', { timeZone: tz }); okTz = true } catch { }
+      if (okTz) await run(env.DB, `UPDATE users SET prefs=json_set(coalesce(prefs,'{}'),'$.tz',?) WHERE id=? AND coalesce(json_extract(prefs,'$.tz'),'')<>?`, tz, uid, tz).catch(() => { }); }
     const rows = await all(env.DB, `SELECT s.id,s.category,s.kind,s.title,s.owner_id,sm.status,sm.count,sm.best,sm.last_day,sm.shields,sm.lost_count,sm.comeback,iu.username invited_by
       FROM streak_members sm JOIN streaks s ON s.id=sm.streak_id LEFT JOIN users iu ON iu.id=sm.invited_by WHERE sm.user_id=? AND sm.status IN ('active','invited') ORDER BY s.created_at`, uid);
     const ids = rows.map(r => r.id), members = ids.length ? await all(env.DB, `SELECT sm.streak_id,sm.user_id,sm.status,sm.count,sm.last_day,sm.shields,u.id uid,u.username FROM streak_members sm JOIN users u ON u.id=sm.user_id WHERE sm.streak_id IN (${ids.map(() => '?').join(',')}) AND sm.status IN ('active','invited')`, ...ids) : [];
@@ -180,4 +184,24 @@ export async function streakApi(env, req, p, m, body, u) {
     await run(env.DB, `INSERT INTO streak_members(streak_id,user_id,status,invited_by) VALUES(?,?,'invited',?) ON CONFLICT(streak_id,user_id) DO NOTHING`, sid, to.id, uid);
     return true;
   }
+}
+
+/* Evening reminder, like Duolingo: at 8 PM in each person's own time zone, if a streak is still
+   alive (checked in yesterday) but not done today, send one push: "Your streak ends at midnight". */
+export async function sendStreakEvening(env, { pushTo, limited }) {
+  const rows = await all(env.DB, `SELECT u.id uid, json_extract(u.prefs,'$.tz') tz, s.title, sm.count, sm.last_day FROM streak_members sm JOIN streaks s ON s.id=sm.streak_id JOIN users u ON u.id=sm.user_id
+    WHERE sm.status='active' AND sm.count>0 AND json_extract(u.prefs,'$.tz') IS NOT NULL AND u.status='active' LIMIT 3000`).catch(() => []);
+  const by = new Map(); for (const r of rows) { if (!by.has(r.uid)) by.set(r.uid, []); by.get(r.uid).push(r); }
+  let sent = 0;
+  for (const [uid, list] of by) {
+    let parts; try { parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: list[0].tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' }).formatToParts(new Date()).map(x => [x.type, x.value])); } catch { continue; }
+    if (+parts.hour !== 20) continue;
+    const day = `${parts.year}-${parts.month}-${parts.day}`, yday = dayStr(dayNum(day) - 1);
+    const risk = list.filter(r => r.last_day === yday).sort((a, b) => b.count - a.count)[0];
+    if (!risk) continue;
+    if (await limited(env, `stk-eve:${uid}:${day}`, 1, DAY)) continue;
+    const ok = await pushTo(env, uid, { title: `Keep your ${risk.count}-day streak`, body: `"${String(risk.title).slice(0, 60)}" ends at midnight. One check-in keeps it going.`, url: '/#streaks' }).catch(() => false);
+    if (ok) sent++;
+  }
+  return sent;
 }
