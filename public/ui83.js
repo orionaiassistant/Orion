@@ -10,8 +10,9 @@ function tidyLanding(){if(!document.querySelector('.lhero'))return;
   const buy=plus.querySelector('.pl-buy');if(buy&&!plus.querySelector('.l83-more')){buy.insertAdjacentHTML('afterend',`<p class="l83-more"><a href="#second">See how two Orions split the work ${ic('arrow',14)}</a></p>`)}}
  document.querySelectorAll('#how2 p, .finsteps p').forEach(p=>{if(/Open Orion and start talking/.test(p.textContent))p.textContent=HOW[0][2]});
  document.querySelectorAll('.lfoot a[href="#orion"]').forEach(a=>{if(/sample data/i.test(a.textContent))a.remove()});
+ {const b=document.querySelector('.lhero a.btn, .lhero button.btn');if(b&&!document.querySelector('.l83-wk'))b.parentElement.insertAdjacentHTML('afterend','<p class="l83-wk"><span>✦</span> New updates every week</p>')}
  document.querySelectorAll('.lnav a, .lfoot a').forEach(a=>{if(/^\s*Examples\s*$/.test(a.textContent))a.textContent='See it work'})}
 render=(o=>function(){const r=o.apply(this,arguments);try{tidyLanding()}catch(e){}return r})(render);
-new MutationObserver(()=>{try{const p=document.getElementById('second');if(document.querySelector('.lhero')&&(p&&!p.dataset.l83||document.querySelector('.lfoot a[href="#orion"]')))tidyLanding()}catch(e){}}).observe(document.documentElement,{childList:true,subtree:true});
+new MutationObserver(()=>{try{const p=document.getElementById('second');if(document.querySelector('.lhero')&&(p&&!p.dataset.l83||!document.querySelector('.l83-wk')||document.querySelector('.lfoot a[href="#orion"]')))tidyLanding()}catch(e){}}).observe(document.documentElement,{childList:true,subtree:true});
 try{tidyLanding()}catch(e){}
 })();

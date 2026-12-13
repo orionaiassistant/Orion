@@ -71,7 +71,7 @@ function rWork(fresh){const a=A();if(!a)return;const ws=ensureWS(a);rSeg();if(is
  drawCharts(g);if(fresh){const el=g.querySelector(`.pnl[data-pid="${fresh}"]`);if(el){el.scrollIntoView({behavior:'smooth',block:'nearest'});el.classList.add('flash')}}}
 function rSheet(fresh){const w=document.getElementById('sheetWrap');if(!w)return;const a=A(),ws=ensureWS(a),P=ws.panels;
  if(!isMobile()||!P.length){w.innerHTML='';SH.st=0;document.body.classList.remove('shopen');return}
- if(fresh){const i=P.findIndex(p=>p.id===fresh);if(i>=0)SH.i=i;if(SH.st===0)SH.st=1}
+ if(fresh){const i=P.findIndex(p=>p.id===fresh);if(i>=0)SH.i=i}
  SH.i=Math.max(0,Math.min(SH.i,P.length-1));const cur=P[SH.i],prev=document.querySelector(`.shslide[data-pid="${cur.id}"]`)?.scrollTop||0;
  const sub=p=>`${REG[p.type].label} · ${P.indexOf(p)+1} of ${P.length}${p.via==='call'?' · from your call':''}`;
  w.innerHTML=`${SH.st===2?'<div class="shscrim" data-a="shhalf"></div>':''}<div class="sheet st${SH.st}" id="sheet" role="dialog" aria-label="Visuals"><div class="shgrab" id="shgrab"><i></i></div><div class="shhead" id="shhead"><div class="shtitle"><b id="sht">${esc(cur.title)}</b><span class="small" id="shs">${sub(cur)}</span></div><button class="ib" data-a="shexp" aria-label="${SH.st===2?'Make smaller':'Full screen'}">${ic(SH.st===2?'down':'up',18)}</button><button class="ib" data-a="shclose" aria-label="Hide visuals">${ic('x',18)}</button></div>

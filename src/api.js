@@ -5,6 +5,7 @@ import { chat, SYSTEM, modeGuide } from './ai.js';
 import { aiApi, route as aiRoute, aiPrefs } from './providers.js';
 import { billingApi, hasPlus } from './billing.js';
 import { streakApi } from './streaks.js';
+import { projectApi } from './projects.js';
 import { founderApi, founderOf, badgesFor } from './founders.js';
 import { teamApi } from './team.js';
 import { notifyApi } from './notify.js';
@@ -201,6 +202,7 @@ export async function userApi(req, env, url, ctx) {
     { const ar = await aiApi(env, req, p, m, body, u); if (ar) return ar; }
     { const mr = await memoryApi(env, req, p, m, body, u); if (mr) return mr; }
     { const sr = await streakApi(env, req, p, m, body, u); if (sr) return sr; }
+    { const pr = await projectApi(env, req, p, m, body, u); if (pr) return pr; }
     { const fr = await founderApi(env, req, p, m, body, u); if (fr) return fr; }
     { const tr = await teamApi(env, req, p, m, body, u); if (tr) return tr; }
     { const nr = await notifyApi(env, req, p, m, body, u); if (nr) return nr; }

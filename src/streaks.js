@@ -47,11 +47,14 @@ export async function streakApi(env, req, p, m, body, u) {
     const hist = ids.length ? await all(env.DB, `SELECT streak_id,day,kind FROM streak_days WHERE user_id=? AND day>=? AND streak_id IN (${ids.map(() => '?').join(',')})`, uid, dayStr(dayNum(d) - 41), ...ids) : [];
     const nudges = ids.length ? await all(env.DB, `SELECT n.streak_id,u.username FROM streak_nudges n JOIN users u ON u.id=n.from_id WHERE n.to_id=? AND n.day=?`, uid, d) : [];
     const sent = ids.length ? await all(env.DB, `SELECT streak_id,to_id FROM streak_nudges WHERE from_id=? AND day=?`, uid, d) : [];
+    const cheersIn = ids.length ? await all(env.DB, `SELECT c.streak_id,c.kind,u.username FROM streak_cheers c JOIN users u ON u.id=c.from_id WHERE c.to_id=? AND c.day>=?`, uid, dayStr(dayNum(d) - 1)) : [];
+    const cheersOut = ids.length ? await all(env.DB, `SELECT streak_id,to_id,kind FROM streak_cheers WHERE from_id=? AND day=?`, uid, d) : [];
+    const notes = ids.length ? await all(env.DB, `SELECT streak_id,day,note,mood FROM streak_days WHERE user_id=? AND kind='done' AND (note IS NOT NULL OR mood IS NOT NULL) AND day>=? ORDER BY day DESC LIMIT 60`, uid, dayStr(dayNum(d) - 30)) : [];
     /* a comeback is open while the new run is unbroken and under 3 days */
     const cb = r => r.lost_count > 0 && alive(r, d) > 0 && r.comeback < 3 ? { from: r.lost_count, progress: r.comeback } : null;
     const mb = await badgesFor(env, members.map(x => x.uid));
-    const view = r => ({ id: r.id, shields: r.shields || 0, comeback: cb(r), nudgedBy: nudges.filter(n => n.streak_id === r.id).map(n => n.username || 'friend'), days: hist.filter(h => h.streak_id === r.id).map(h => [h.day, h.kind]), category: r.category, kind: r.kind || null, title: r.title, mine: r.owner_id === uid, count: alive(r, d), best: r.best, checkedToday: r.last_day === d,
-      members: members.filter(x => x.streak_id === r.id && x.user_id !== uid).map(x => ({ username: x.username || 'friend', status: x.status, count: alive(x, d), checkedToday: x.last_day === d, nudged: sent.some(n => n.streak_id === r.id && n.to_id === x.uid), badges: mb[x.uid] || [] })) });
+    const view = r => ({ id: r.id, shields: r.shields || 0, comeback: cb(r), nudgedBy: nudges.filter(n => n.streak_id === r.id).map(n => n.username || 'friend'), cheers: cheersIn.filter(c => c.streak_id === r.id).map(c => ({ from: c.username || 'friend', kind: c.kind })), notes: notes.filter(x => x.streak_id === r.id).slice(0, 7).map(x => ({ day: x.day, note: x.note || '', mood: x.mood || null })), days: hist.filter(h => h.streak_id === r.id).map(h => [h.day, h.kind]), category: r.category, kind: r.kind || null, title: r.title, mine: r.owner_id === uid, count: alive(r, d), best: r.best, checkedToday: r.last_day === d,
+      members: members.filter(x => x.streak_id === r.id && x.user_id !== uid).map(x => ({ username: x.username || 'friend', status: x.status, count: alive(x, d), checkedToday: x.last_day === d, cheered: (cheersOut.find(n => n.streak_id === x.streak_id && n.to_id === x.user_id) || {}).kind || null, nudged: sent.some(n => n.streak_id === r.id && n.to_id === x.uid), badges: mb[x.uid] || [] })) });
     /* community, counted anonymously: how many people showed up today, and how many keep a streak alive */
     const ct = await first(env.DB, `SELECT count(DISTINCT user_id) n FROM streak_days WHERE day=?`, d).catch(() => null);
     const ca = await first(env.DB, `SELECT count(DISTINCT user_id) n FROM streak_members WHERE status='active' AND count>0 AND julianday(?)-julianday(last_day) <= 1 + shields`, d).catch(() => null);
@@ -102,7 +105,7 @@ export async function streakApi(env, req, p, m, body, u) {
     return json({ id: sid, invited, missing }, 201);
   }
 
-  const mm = p.match(/^\/api\/streaks\/([\w-]+)\/(checkin|invite|accept|decline|leave|nudge)$/);
+  const mm = p.match(/^\/api\/streaks\/([\w-]+)\/(checkin|invite|accept|decline|leave|nudge|cheer|note)$/);
   if (mm && m === 'POST') {
     const [, sid, act] = mm;
     const row = await first(env.DB, `SELECT * FROM streak_members WHERE streak_id=? AND user_id=?`, sid, uid);
@@ -123,6 +126,22 @@ export async function streakApi(env, req, p, m, body, u) {
       if (to.last_day === d) bad('They already checked in today.', 409);
       if (await limited(env, 'nudge:' + uid, 30, DAY)) bad('Too many nudges today. Try again tomorrow.', 429);
       await run(env.DB, `INSERT INTO streak_nudges(streak_id,from_id,to_id,day) VALUES(?,?,?,?) ON CONFLICT DO NOTHING`, sid, uid, to.id, d);
+      return json({ ok: true });
+    }
+    if (act === 'cheer') {
+      if (!me?.username) bad('Choose a username first, so your friend knows who cheered.', 409);
+      const kind = ['clap', 'fire', 'star', 'heart', 'muscle'].includes(body.kind) ? body.kind : 'clap';
+      const n = str(body.username, 21).replace(/^@/, '');
+      const to = nameOk(n) && await first(env.DB, `SELECT u.id FROM users u JOIN streak_members sm ON sm.user_id=u.id AND sm.streak_id=? AND sm.status='active' WHERE lower(u.username)=lower(?)`, sid, n);
+      if (!to || to.id === uid) bad('That friend is not on this streak.', 404);
+      if (await limited(env, 'cheer:' + uid, 60, DAY)) bad('Lots of cheering today! Try again tomorrow.', 429);
+      await run(env.DB, `INSERT INTO streak_cheers(streak_id,from_id,to_id,day,kind) VALUES(?,?,?,?,?) ON CONFLICT(streak_id,from_id,to_id,day) DO UPDATE SET kind=excluded.kind`, sid, uid, to.id, d, kind);
+      return json({ ok: true, kind });
+    }
+    if (act === 'note') {
+      const note = str(body.note, 140), mood = ['great', 'good', 'okay', 'tough'].includes(body.mood) ? body.mood : null;
+      const r = await run(env.DB, `UPDATE streak_days SET note=?,mood=? WHERE streak_id=? AND user_id=? AND day=? AND kind='done'`, note || null, mood, sid, uid, d);
+      if (!r.meta?.changes) bad('Check in first, then add a note.', 409);
       return json({ ok: true });
     }
     if (act === 'invite') {
