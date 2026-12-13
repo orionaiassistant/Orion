@@ -30,7 +30,7 @@ const estSec = t => Math.max(1, Math.ceil(speakable(t).length / 15));
 export const VOICES = {
   /* Orion has one voice, like Siri: chosen for the highest quality and tuned per mode and tone.
      Change the engine voice with ORION_VOICE (Inworld name) or ELEVEN_VOICE_ORION (ElevenLabs voice ID). */
-  orion:  { label: 'Orion',  gender: 'female', aura: 'thalia', inworld: 'Ashley',  eleven: 'ELEVEN_VOICE_ORION' },
+  orion:  { label: 'Orion',  gender: 'male',   aura: 'orion',  inworld: 'Dennis',  eleven: 'ELEVEN_VOICE_ORION' },
   bright: { label: 'Bright', gender: 'female', aura: 'thalia', inworld: 'Ashley',  eleven: 'ELEVEN_VOICE_BRIGHT' },
   warm:   { label: 'Warm',   gender: 'female', aura: 'helena', inworld: 'Olivia',  eleven: 'ELEVEN_VOICE_WARM' },
   smooth: { label: 'Smooth', gender: 'male',   aura: 'arcas',  inworld: 'Dennis',  eleven: 'ELEVEN_VOICE_SMOOTH' },
@@ -57,19 +57,19 @@ const ELEVEN_TAG = { excited: '[excited]', empathetic: '[softly]', serious: '[se
 export const speakable = t => String(t || '').replace(/https?:\/\/\S+/g, 'the link in your chat').replace(/[*_#`>|~]/g, '').replace(/\s*\n+\s*/g, '. ').replace(/\s{2,}/g, ' ').trim();
 
 /* with only an ElevenLabs key, Orion uses a well-known premade ElevenLabs voice; set ELEVEN_VOICE_ORION to pick another */
-const ELEVEN_DEFAULT = { orion: '21m00Tcm4TlvDq8ikWAM' };
+const ELEVEN_DEFAULT = { orion: 'nPczCjzI2devNBz1zQrb' };   // Brian: calm, deep, articulate male
 const elevenId = (env, v) => env[VOICES[v].eleven] || (env.ELEVENLABS_API_KEY ? ELEVEN_DEFAULT[v] || null : null);
 /* day one, no setup: look through the voices on the ElevenLabs account once and pick a warm, natural conversational one */
-const ELEVEN_PREFER = ['Jessica', 'Sarah', 'Alice', 'Matilda', 'Laura', 'Rachel'];
+const ELEVEN_PREFER = ['Brian', 'Daniel', 'Eric', 'Chris', 'Adam', 'Roger'];
 async function elevenPick(env, v) {
   if (env[VOICES[v].eleven]) return env[VOICES[v].eleven];
   if (!env.ELEVENLABS_API_KEY) return null;
-  if (env.DB) { try { const row = await env.DB.prepare(`SELECT value FROM site_content WHERE key='eleven_voice'`).first(); if (row?.value) return JSON.parse(row.value).id; } catch { } }
+  if (env.DB) { try { const row = await env.DB.prepare(`SELECT value FROM site_content WHERE key='eleven_voice'`).first(); if (row?.value) { const c = JSON.parse(row.value); if (ELEVEN_PREFER.includes(String(c.name || '').split(/\s|-/)[0]) || c.male) return c.id; } } catch { } }
   try {
     const r = await fetch('https://api.elevenlabs.io/v1/voices', { headers: { 'xi-api-key': env.ELEVENLABS_API_KEY }, signal: AbortSignal.timeout(6000) });
     const j = r.ok ? await r.json() : null, list = Array.isArray(j?.voices) ? j.voices : [];
     const byName = n => list.find(x => String(x.name || '').split(/\s|-/)[0] === n);
-    const pick = ELEVEN_PREFER.map(byName).find(Boolean) || list.find(x => x.category === 'premade' && /female/i.test(x.labels?.gender || '')) || list.find(x => x.category === 'premade');
+    const pick = ELEVEN_PREFER.map(byName).find(Boolean) || list.find(x => x.category === 'premade' && /^male/i.test(x.labels?.gender || '')) || list.find(x => x.category === 'premade');
     if (pick?.voice_id) { if (env.DB) await env.DB.prepare(`INSERT INTO site_content(key,value) VALUES('eleven_voice',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`).bind(JSON.stringify({ id: pick.voice_id, name: pick.name })).run().catch(() => { }); return pick.voice_id; }
   } catch { }
   return ELEVEN_DEFAULT[v] || null;
@@ -120,6 +120,8 @@ async function geminiSpeak(env, say, style) {
   return new Response(pcmToWav(bin, rate), { headers: { 'Content-Type': 'audio/wav' } });
 }
 
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+
 /* speak: returns a Response of MP3 audio, plus which engine was used */
 export async function speak(env, { text, voice, mode, tone = 'neutral', engine, gvoice, premium = true }) {
   const v = 'orion',   // one voice for everyone; older saved choices are ignored
@@ -137,8 +139,8 @@ export async function speak(env, { text, voice, mode, tone = 'neutral', engine, 
         const cue = [d.cue, TONES[T]].filter(Boolean).join(', ');
         const text = env.GEMINI_CUES === '0' ? say : `Say this in a ${cue} way, like a calm, brilliant assistant: ${say}`;
         try {
-          const out = await env.AI.run(GEMINI_CF_MODEL, { text, voice: gvoice && GEMINI_PRESETS.includes(gvoice) ? gvoice : (env.GEMINI_VOICE || 'Algieba'), temperature: 0.7 },
-            env.AI_GATEWAY ? { gateway: { id: env.AI_GATEWAY } } : undefined);
+          const out = await withTimeout(env.AI.run(GEMINI_CF_MODEL, { text, voice: gvoice && GEMINI_PRESETS.includes(gvoice) ? gvoice : (env.GEMINI_VOICE || 'Algieba'), temperature: 0.7 },
+            env.AI_GATEWAY ? { gateway: { id: env.AI_GATEWAY } } : undefined), parseInt(env.GEMINI_TIMEOUT_MS || '4500', 10));
           const res = await toAudio(out); if (!res) throw new Error('gcf: no audio');
           return { res, engine: 'gcf', firstByteMs: Date.now() - t0 };
         } catch (x) { if (!engine) gcfDownUntil = Date.now() + 10 * 60e3; throw x; }
@@ -154,8 +156,8 @@ export async function speak(env, { text, voice, mode, tone = 'neutral', engine, 
       }
       if (e === 'inworld') {
         const cue = [d.cue, TONES[T]].filter(Boolean).join(', ');
-        const out = await env.AI.run(INWORLD_MODEL, { text: `[speak ${cue}] ${say}`, voice_id: env.ORION_VOICE || VOICES[v].inworld, output_format: 'mp3', temperature: 0.9, timestamp_type: 'none' },
-          env.AI_GATEWAY ? { gateway: { id: env.AI_GATEWAY } } : undefined);
+        const out = await withTimeout(env.AI.run(INWORLD_MODEL, { text: `[speak ${cue}] ${say}`, voice_id: env.ORION_VOICE || VOICES[v].inworld, output_format: 'mp3', temperature: 0.9, timestamp_type: 'none' },
+          env.AI_GATEWAY ? { gateway: { id: env.AI_GATEWAY } } : undefined), 4500);
         const res = await toAudio(out); if (!res) throw new Error('inworld: no audio');
         return { res, engine: 'inworld', firstByteMs: Date.now() - t0 };
       }
@@ -187,12 +189,18 @@ export async function voiceApi(env, req, p, m, body, u) {
   const L = voiceLimits(env, plus), used = me?.total_sec || 0, prem = me?.premium_sec || 0, spent = g?.cost_micro || 0;
   if (used + sec > L.totalSec) return json({ error: "That's today's voice time. Let's keep going in chat, it's unlimited.", code: 'voice_daily', resets: 'tomorrow' }, 429);
   const premium = prem + sec <= L.premiumSec && spent + sec * VOICE_MICRO_PER_SEC <= L.budgetMicro;
+  const short = text.length <= 140 && typeof caches !== 'undefined';
+  const ck = short ? new Request(`https://voice-cache.orion/${premium ? 'p' : 's'}/${mode}/${tone}/${encodeURIComponent(text)}`) : null;
+  if (ck) { const hit = await caches.default.match(ck).catch(() => null); if (hit) return new Response(hit.body, { headers: { 'Content-Type': hit.headers.get('Content-Type') || 'audio/mpeg', 'X-Orion-Voice-Engine': 'cache', 'Cache-Control': 'private, max-age=600' } }); }
   const { res, engine } = await speak(env, { text, voice: body.voice, mode, tone, premium });
   const isPrem = engine === 'gcf' || engine === 'gemini';
   try {
     await run(env.DB, `INSERT INTO voice_usage(user_id,day,premium_sec,total_sec) VALUES(?,?,?,?) ON CONFLICT(user_id,day) DO UPDATE SET premium_sec=premium_sec+excluded.premium_sec,total_sec=total_sec+excluded.total_sec`, u.id, day, isPrem ? sec : 0, sec);
     if (isPrem) await run(env.DB, `INSERT INTO voice_usage(user_id,day,cost_micro) VALUES('_global',?,?) ON CONFLICT(user_id,day) DO UPDATE SET cost_micro=cost_micro+excluded.cost_micro`, month, sec * VOICE_MICRO_PER_SEC);
   } catch { }
+  if (ck) { const buf = await res.arrayBuffer(), ct = res.headers.get('Content-Type') || 'audio/mpeg';
+    await caches.default.put(ck, new Response(buf, { headers: { 'Content-Type': ct, 'Cache-Control': 'public, max-age=604800' } })).catch(() => { });
+    return new Response(buf, { headers: { 'X-Orion-Voice-Left': String(Math.max(0, L.totalSec - used - sec)), 'Content-Type': ct, 'Cache-Control': 'private, max-age=600', 'X-Orion-Voice-Engine': engine } }); }
   return new Response(res.body, { headers: { 'X-Orion-Voice-Left': String(Math.max(0, L.totalSec - used - sec)), 'Content-Type': res.headers.get('Content-Type') || 'audio/mpeg', 'Cache-Control': 'private, max-age=600', 'X-Orion-Voice-Engine': engine } });
 }
 
