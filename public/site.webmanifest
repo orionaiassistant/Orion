@@ -1,11 +1,11 @@
 {
- "name": "Orion",
+ "name": "Orion AI Assistant",
  "short_name": "Orion",
- "description": "Your own personal assistant.",
+ "description": "Your personal assistant for reminders, plans and goals.",
  "start_url": "/#orion",
  "display": "standalone",
  "background_color": "#ffffff",
- "theme_color": "#ffffff",
+ "theme_color": "#1D3FB8",
  "icons": [
   {
    "src": "icon-192.png",
@@ -21,6 +21,58 @@
    "src": "icon.svg",
    "sizes": "any",
    "type": "image/svg+xml"
+  }
+ ],
+ "id": "/",
+ "scope": "/",
+ "categories": [
+  "productivity",
+  "lifestyle"
+ ],
+ "shortcuts": [
+  {
+   "name": "Chat with Orion",
+   "short_name": "Chat",
+   "url": "/#orion",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192"
+    }
+   ]
+  },
+  {
+   "name": "New reminder",
+   "short_name": "Reminder",
+   "url": "/#orion?remind=1",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192"
+    }
+   ]
+  },
+  {
+   "name": "Check in on Streaks",
+   "short_name": "Streaks",
+   "url": "/#streaks",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192"
+    }
+   ]
+  },
+  {
+   "name": "Projects",
+   "short_name": "Projects",
+   "url": "/#projects",
+   "icons": [
+    {
+     "src": "icon-192.png",
+     "sizes": "192x192"
+    }
+   ]
   }
  ]
 }

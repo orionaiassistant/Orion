@@ -12,3 +12,5 @@ self.addEventListener('notificationclick', e => {
   e.notification.close(); const url = (e.notification.data && e.notification.data.url) || '/#orion';
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => { for (const c of cs) if ('focus' in c) { c.navigate(url); return c.focus(); } return self.clients.openWindow(url); }));
 });
+/* lets the browser offer "Install Orion"; every request still goes straight to the network */
+self.addEventListener('fetch', () => {});
