@@ -1,6 +1,8 @@
 // Orion Voice. Orion owns the layer: voice identity, mode personality, tone, and which engine speaks.
 // Engines, best first. Each one falls back to the next if it isn't set up or doesn't answer:
 //   0. Gemini TTS + Voice design    Orion's own designed voice (voice_... ID from Google AI Studio); needs GEMINI_API_KEY + ORION_GEMINI_VOICE
+//   0b. Gemini 3.8 Flash TTS on Workers AI  Google's flagship voice model through Orion's Cloudflare account (no Google billing);
+//       a smooth preset voice (GEMINI_VOICE, default Algieba) steered with natural-language delivery cues
 //   1. ElevenLabs Eleven v4 Turbo   most natural (top of the public speech leaderboards); needs ELEVENLABS_API_KEY + a voice ID per Orion voice
 //   2. Inworld TTS-2 on Workers AI  expressive, steerable with natural-language cues; runs on Cloudflare, no extra account
 //   3. Deepgram Aura-2 on Workers AI fast and reliable; always there when the Worker is deployed
@@ -22,6 +24,9 @@ export const VOICES = {
 };
 export const TTS_MODEL = '@cf/deepgram/aura-2-en';
 export const INWORLD_MODEL = 'inworld/tts-2';
+export const GEMINI_CF_MODEL = 'google/gemini-3.8-flash-tts';
+export const GEMINI_PRESETS = ['Algieba', 'Sadaltager', 'Iapetus', 'Alnilam', 'Charon', 'Orus', 'Schedar', 'Achird', 'Sulafat', 'Kore', 'Aoede', 'Achernar'];
+let gcfDownUntil = 0;   // if Cloudflare can't run it (e.g. no credits), skip it for a while instead of waiting every time
 
 /* Each mode keeps the same voice but changes its delivery. */
 export const DELIVERY = {
@@ -55,8 +60,8 @@ async function elevenPick(env, v) {
   } catch { }
   return ELEVEN_DEFAULT[v] || null;
 }
-export function engines(env) { return { gemini: !!env.GEMINI_API_KEY && /^voice_/.test(env.ORION_GEMINI_VOICE || ''), eleven: !!env.ELEVENLABS_API_KEY && Object.keys(VOICES).some(v => elevenId(env, v)), inworld: !!env.AI && env.INWORLD_OFF !== '1', aura: !!env.AI }; }
-const order = (env, v, engine) => engine ? [engine] : [...(engines(env).gemini ? ['gemini'] : []), ...(engines(env).eleven && elevenId(env, v) ? ['eleven'] : []), ...(engines(env).inworld ? ['inworld'] : []), 'aura'];
+export function engines(env) { return { gcf: !!env.AI && env.GEMINI_CF_OFF !== '1', gemini: !!env.GEMINI_API_KEY && /^voice_/.test(env.ORION_GEMINI_VOICE || ''), eleven: !!env.ELEVENLABS_API_KEY && Object.keys(VOICES).some(v => elevenId(env, v)), inworld: !!env.AI && env.INWORLD_OFF !== '1', aura: !!env.AI }; }
+const order = (env, v, engine) => engine ? [engine] : [...(engines(env).gemini ? ['gemini'] : []), ...(engines(env).gcf && Date.now() > gcfDownUntil ? ['gcf'] : []), ...(engines(env).eleven && elevenId(env, v) ? ['eleven'] : []), ...(engines(env).inworld ? ['inworld'] : []), 'aura'];
 
 /* audio from Workers AI can come back as a Response, a stream, bytes, base64, or a link to the file */
 async function toAudio(out) {
@@ -65,7 +70,15 @@ async function toAudio(out) {
   const a = out?.audio ?? out?.result?.audio;
   if (typeof a === 'string') {
     if (/^https:\/\//.test(a)) { const r = await fetch(a); return r.ok ? r : null; }
-    const bin = Uint8Array.from(atob(a), c => c.charCodeAt(0)); return new Response(bin);
+    const du = a.match(/^data:([^;,]+)((?:;[^;,]+)*);base64,(.*)$/s);
+    if (du) {
+      const bin = Uint8Array.from(atob(du[3]), c => c.charCodeAt(0)), mime = du[1].toLowerCase();
+      if (/l16|pcm/.test(mime)) { const rate = parseInt((du[2].match(/rate=(\d+)/) || [])[1], 10) || 24000; return new Response(pcmToWav(bin, rate), { headers: { 'Content-Type': 'audio/wav' } }); }
+      return new Response(bin, { headers: { 'Content-Type': mime } });
+    }
+    const bin = Uint8Array.from(atob(a), c => c.charCodeAt(0));
+    const isWav = bin[0] === 82 && bin[1] === 73 && bin[2] === 70 && bin[3] === 70;   // "RIFF"
+    return new Response(bin, isWav ? { headers: { 'Content-Type': 'audio/wav' } } : undefined);
   }
   return null;
 }
@@ -94,7 +107,7 @@ async function geminiSpeak(env, say, style) {
 }
 
 /* speak: returns a Response of MP3 audio, plus which engine was used */
-export async function speak(env, { text, voice, mode, tone = 'neutral', engine }) {
+export async function speak(env, { text, voice, mode, tone = 'neutral', engine, gvoice }) {
   const v = 'orion',   // one voice for everyone; older saved choices are ignored
     d = DELIVERY[mode] || DELIVERY.standard, t0 = Date.now(), say = speakable(text);
   const T = TONES[tone] !== undefined ? tone : 'neutral';
@@ -104,6 +117,17 @@ export async function speak(env, { text, voice, mode, tone = 'neutral', engine }
         if (!engines(env).gemini) throw new Error('not set up');
         const res = await geminiSpeak(env, say, [d.cue, TONES[T]].filter(Boolean).join(', '));
         return { res, engine: 'gemini', firstByteMs: Date.now() - t0 };
+      }
+      if (e === 'gcf') {
+        if (!env.AI) throw new Error('no AI binding');
+        const cue = [d.cue, TONES[T]].filter(Boolean).join(', ');
+        const text = env.GEMINI_CUES === '0' ? say : `Say this in a ${cue} way, like a calm, brilliant assistant: ${say}`;
+        try {
+          const out = await env.AI.run(GEMINI_CF_MODEL, { text, voice: gvoice && GEMINI_PRESETS.includes(gvoice) ? gvoice : (env.GEMINI_VOICE || 'Algieba'), temperature: 0.7 },
+            env.AI_GATEWAY ? { gateway: { id: env.AI_GATEWAY } } : undefined);
+          const res = await toAudio(out); if (!res) throw new Error('gcf: no audio');
+          return { res, engine: 'gcf', firstByteMs: Date.now() - t0 };
+        } catch (x) { if (!engine) gcfDownUntil = Date.now() + 10 * 60e3; throw x; }
       }
       if (e === 'eleven') {
         const vid = await elevenPick(env, v); if (!env.ELEVENLABS_API_KEY || !vid) throw new Error('not set up');
@@ -146,12 +170,12 @@ export async function voiceLabApi(env, p, m, body, admin) {
   if (!p.startsWith('/voicelab')) return null;
   if (p === '/voicelab' && m === 'GET') {
     const rows = await all(env.DB, `SELECT provider,voice,mode,count(*) n,round(avg(first_byte_ms)) fb,round(avg(total_ms)) total,round(avg(naturalness),1) naturalness,round(avg(clarity),1) clarity,round(avg(expressive),1) expressive,round(avg(pronunciation),1) pronunciation FROM voice_lab GROUP BY provider,voice,mode ORDER BY provider,voice,mode`);
-    return json({ engines: engines(env), voices: Object.keys(VOICES), modes: Object.keys(DELIVERY), results: rows,
-      cost: { gemini: 'Gemini TTS: billed per token by Google', aura: 'Workers AI Aura-2: billed per character by Cloudflare', inworld: 'Inworld TTS-2 on Workers AI: billed per character by Cloudflare', eleven: 'ElevenLabs: billed per character by your plan' } });
+    return json({ engines: engines(env), geminiVoices: GEMINI_PRESETS, voices: Object.keys(VOICES), modes: Object.keys(DELIVERY), results: rows,
+      cost: { gcf: 'Gemini 3.8 Flash TTS via Cloudflare: billed by Cloudflare (needs AI credits)', gemini: 'Gemini TTS: billed per token by Google', aura: 'Workers AI Aura-2: billed per character by Cloudflare', inworld: 'Inworld TTS-2 on Workers AI: billed per character by Cloudflare', eleven: 'ElevenLabs: billed per character by your plan' } });
   }
   if (p === '/voicelab/run' && m === 'POST') {
-    const script = str(body.text, 600).trim() || bad('Add a script.'), engine = ['gemini', 'eleven', 'inworld', 'aura'].includes(body.engine) ? body.engine : 'aura', voice = VOICES[body.voice] ? body.voice : 'bright', mode = DELIVERY[body.mode] ? body.mode : 'standard';
-    const t0 = Date.now(), { res, firstByteMs } = await speak(env, { text: script, voice, mode, engine });
+    const script = str(body.text, 600).trim() || bad('Add a script.'), engine = ['gcf', 'gemini', 'eleven', 'inworld', 'aura'].includes(body.engine) ? body.engine : 'aura', voice = VOICES[body.voice] ? body.voice : 'bright', mode = DELIVERY[body.mode] ? body.mode : 'standard';
+    const t0 = Date.now(), { res, firstByteMs } = await speak(env, { text: script, voice, mode, engine, gvoice: str(body.gvoice, 30) });
     const buf = await res.arrayBuffer(), total = Date.now() - t0;
     const lid = id('vl_'); await run(env.DB, `INSERT INTO voice_lab(id,provider,voice,mode,script,first_byte_ms,total_ms,bytes,admin_id) VALUES(?,?,?,?,?,?,?,?,?)`, lid, engine, voice, mode, script, firstByteMs, total, buf.byteLength, admin.id);
     return new Response(buf, { headers: { 'Content-Type': res.headers.get('Content-Type') || 'audio/mpeg', 'X-Lab-Id': lid, 'X-First-Byte-Ms': String(firstByteMs), 'X-Total-Ms': String(total) } });
