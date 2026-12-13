@@ -4404,7 +4404,7 @@ img.bmk9[data-c="#5B3FD0"]{filter:hue-rotate(38deg) saturate(1.15)}
 .fx-box{transition:transform .15s,border-color .15s}.fx-box:hover{border-color:#6D5BFF!important;transform:scale(1.06)}
 .fx-i.done .fx-box{background:#16A34A!important;border-color:#16A34A!important;color:#fff}
 /* v96 */
-.nx.nxmini .nx-au{opacity:.45!important;inset:-22%!important}
+.nx.nxmini .nx-au,.mj .nx-au,.jhead .nx-au{display:none!important}
 .nx.nxmini{vertical-align:middle}
 .stprof.has-u{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .stprof.has-u .stname{display:none;flex-basis:100%}
@@ -4412,3 +4412,13 @@ img.bmk9[data-c="#5B3FD0"]{filter:hue-rotate(38deg) saturate(1.15)}
 .st-edit{border:0;background:none;color:var(--accent,#2F6BFF);font:600 14px var(--f);cursor:pointer;padding:6px 8px;border-radius:10px}
 .st-edit:hover{background:rgba(47,107,255,.08)}
 .sxh{margin:6px 0 18px}
+/* v97: no square behind small orbs on iPhone (Safari can draw a square shadow on composited round layers) */
+.nx.nxmini,.nx.sm,.jhead .nx,.mj .nx{box-shadow:none!important}
+.nx.nxmini::after{content:'';position:absolute;left:14%;right:14%;bottom:-10%;height:20%;border-radius:50%;background:radial-gradient(closest-side,rgba(20,28,80,.22),rgba(20,28,80,0));z-index:-1;pointer-events:none}
+img.bmk9{box-shadow:none!important;filter:none}
+/* chat polish */
+.mcopy svg{display:block}
+.mcopy.on{color:#16A34A!important}
+.mjump{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translate(-50%,12px);z-index:40;width:40px;height:40px;border-radius:50%;border:1px solid #E2E8F0;background:#fff;color:#1E3A8A;display:grid;place-items:center;box-shadow:0 10px 24px -10px rgba(15,23,42,.35);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;cursor:pointer}
+.mjump.on{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
+@media (min-width:900px){.mjump{bottom:120px}}
