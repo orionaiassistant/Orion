@@ -4330,3 +4330,5 @@ body.st-land #stshow{background:var(--st-paper)!important}
 .st-l+.st-l{margin-top:.1em}
 .st-l{position:relative}.st-l:first-child{z-index:2}
 .st-pill{padding:0 .26em .06em;line-height:1.04}
+/* v94.2: before the live orb draws, show a still of the current orb (not the old design) */
+.nx:not(.sm):not(.o8on){background:url(img/orb-192.png) center/100% no-repeat}
