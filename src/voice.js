@@ -10,6 +10,20 @@
 // Tone: every sentence is spoken with the mode's personality plus the feeling of what is being said
 // (excited for good news, gentle for hard news, serious for warnings).
 import { json, bad, str, id, all, first, run, limited } from './lib.js';
+import { hasPlus } from './billing.js';
+
+/* ---------- voice budget: the premium voice never spends past the monthly cap ----------
+   Speech is about 15 characters a second; Gemini TTS audio is about 32 output tokens a second
+   at $9 per 1M tokens, so one second of premium voice is about 290 micro-dollars (~$0.017 a minute).
+   Past a person's premium seconds for the day, or past the month's budget, Orion uses its standard
+   voice. Past a person's total voice time for the day, the app moves the conversation to chat. */
+export const VOICE_MICRO_PER_SEC = 290;
+export const voiceLimits = (env, plus) => ({
+  budgetMicro: Math.round(parseFloat(env.VOICE_BUDGET_USD || '3') * 1e6),
+  premiumSec: parseInt(plus ? env.VOICE_PREMIUM_SEC_PLUS || '600' : env.VOICE_PREMIUM_SEC_FREE || '90', 10),
+  totalSec: parseInt(plus ? env.VOICE_TOTAL_SEC_PLUS || '2400' : env.VOICE_TOTAL_SEC_FREE || '600', 10)
+});
+const estSec = t => Math.max(1, Math.ceil(speakable(t).length / 15));
 
 /* Orion's four voices. Same names everywhere; the engine behind each can change without the app noticing.
    Inworld voice names can be changed with INWORLD_VOICE_BRIGHT etc. */
@@ -61,7 +75,7 @@ async function elevenPick(env, v) {
   return ELEVEN_DEFAULT[v] || null;
 }
 export function engines(env) { return { gcf: !!env.AI && env.GEMINI_CF_OFF !== '1', gemini: !!env.GEMINI_API_KEY && /^voice_/.test(env.ORION_GEMINI_VOICE || ''), eleven: !!env.ELEVENLABS_API_KEY && Object.keys(VOICES).some(v => elevenId(env, v)), inworld: !!env.AI && env.INWORLD_OFF !== '1', aura: !!env.AI }; }
-const order = (env, v, engine) => engine ? [engine] : [...(engines(env).gemini ? ['gemini'] : []), ...(engines(env).gcf && Date.now() > gcfDownUntil ? ['gcf'] : []), ...(engines(env).eleven && elevenId(env, v) ? ['eleven'] : []), ...(engines(env).inworld ? ['inworld'] : []), 'aura'];
+const order = (env, v, engine, premium = true) => engine ? [engine] : [...(premium && engines(env).gemini ? ['gemini'] : []), ...(premium && engines(env).gcf && Date.now() > gcfDownUntil ? ['gcf'] : []), ...(engines(env).eleven && elevenId(env, v) ? ['eleven'] : []), ...(engines(env).inworld ? ['inworld'] : []), 'aura'];
 
 /* audio from Workers AI can come back as a Response, a stream, bytes, base64, or a link to the file */
 async function toAudio(out) {
@@ -107,11 +121,11 @@ async function geminiSpeak(env, say, style) {
 }
 
 /* speak: returns a Response of MP3 audio, plus which engine was used */
-export async function speak(env, { text, voice, mode, tone = 'neutral', engine, gvoice }) {
+export async function speak(env, { text, voice, mode, tone = 'neutral', engine, gvoice, premium = true }) {
   const v = 'orion',   // one voice for everyone; older saved choices are ignored
     d = DELIVERY[mode] || DELIVERY.standard, t0 = Date.now(), say = speakable(text);
   const T = TONES[tone] !== undefined ? tone : 'neutral';
-  for (const e of order(env, v, engine)) {
+  for (const e of order(env, v, engine, premium)) {
     try {
       if (e === 'gemini') {
         if (!engines(env).gemini) throw new Error('not set up');
@@ -155,14 +169,31 @@ export async function speak(env, { text, voice, mode, tone = 'neutral', engine, 
 }
 
 export async function voiceApi(env, req, p, m, body, u) {
-  if (p === '/api/voice/info' && m === 'GET') return json({ voice: 'orion', voices: [{ id: 'orion', label: 'Orion' }], engines: engines(env) });
+  if (p === '/api/voice/info' && m === 'GET') {
+    const day = new Date().toISOString().slice(0, 10), plus = await hasPlus(env, u.id).catch(() => false), L = voiceLimits(env, plus);
+    const me = await first(env.DB, `SELECT premium_sec,total_sec FROM voice_usage WHERE user_id=? AND day=?`, u.id, day).catch(() => null);
+    return json({ voice: 'orion', voices: [{ id: 'orion', label: 'Orion' }], engines: engines(env), today: { usedSec: me?.total_sec || 0, limitSec: L.totalSec, premiumLeftSec: Math.max(0, L.premiumSec - (me?.premium_sec || 0)) } });
+  }
   if (p !== '/api/voice' || m !== 'POST') return null;
   const text = str(body.text, 900).trim(); if (!text) bad('Nothing to say.');
   if (await limited(env, 'voice:' + u.id, 150, 3600e3)) bad('That is a lot of talking for one hour. Try again soon.', 429);
   const mode = DELIVERY[body.mode] ? body.mode : 'standard';
   const tone = ['excited', 'empathetic', 'serious', 'curious', 'neutral'].includes(body.tone) ? body.tone : 'neutral';
-  const { res, engine } = await speak(env, { text, voice: body.voice, mode, tone });
-  return new Response(res.body, { headers: { 'Content-Type': res.headers.get('Content-Type') || 'audio/mpeg', 'Cache-Control': 'private, max-age=600', 'X-Orion-Voice-Engine': engine } });
+  // budget check before speaking
+  const day = new Date().toISOString().slice(0, 10), month = day.slice(0, 7), sec = estSec(text);
+  const [plus, me, g] = await Promise.all([hasPlus(env, u.id).catch(() => false),
+    first(env.DB, `SELECT premium_sec,total_sec FROM voice_usage WHERE user_id=? AND day=?`, u.id, day).catch(() => null),
+    first(env.DB, `SELECT cost_micro FROM voice_usage WHERE user_id='_global' AND day=?`, month).catch(() => null)]);
+  const L = voiceLimits(env, plus), used = me?.total_sec || 0, prem = me?.premium_sec || 0, spent = g?.cost_micro || 0;
+  if (used + sec > L.totalSec) return json({ error: "That's today's voice time. Let's keep going in chat, it's unlimited.", code: 'voice_daily', resets: 'tomorrow' }, 429);
+  const premium = prem + sec <= L.premiumSec && spent + sec * VOICE_MICRO_PER_SEC <= L.budgetMicro;
+  const { res, engine } = await speak(env, { text, voice: body.voice, mode, tone, premium });
+  const isPrem = engine === 'gcf' || engine === 'gemini';
+  try {
+    await run(env.DB, `INSERT INTO voice_usage(user_id,day,premium_sec,total_sec) VALUES(?,?,?,?) ON CONFLICT(user_id,day) DO UPDATE SET premium_sec=premium_sec+excluded.premium_sec,total_sec=total_sec+excluded.total_sec`, u.id, day, isPrem ? sec : 0, sec);
+    if (isPrem) await run(env.DB, `INSERT INTO voice_usage(user_id,day,cost_micro) VALUES('_global',?,?) ON CONFLICT(user_id,day) DO UPDATE SET cost_micro=cost_micro+excluded.cost_micro`, month, sec * VOICE_MICRO_PER_SEC);
+  } catch { }
+  return new Response(res.body, { headers: { 'X-Orion-Voice-Left': String(Math.max(0, L.totalSec - used - sec)), 'Content-Type': res.headers.get('Content-Type') || 'audio/mpeg', 'Cache-Control': 'private, max-age=600', 'X-Orion-Voice-Engine': engine } });
 }
 
 /* ---------- Voice Lab (admins): same script, every engine, measured ---------- */
