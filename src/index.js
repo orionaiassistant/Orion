@@ -1,4 +1,4 @@
-import { billingWebhook } from './billing.js';
+import { billingWebhook, sendRenewalNotices } from './billing.js';
 import { VOICES, speak } from './voice.js';
 // Orion on Cloudflare: one Worker serves the website (static assets), the API, the admin API and the Claude/ChatGPT connector.
 import { json, bad, str, id, now, addMs, all, first, run, setCookie, sha256, token, emailOk, parseJSON, limited, ipHash, clientIp, makeRef, encryptText, HttpError, sendMail } from './lib.js';
@@ -142,6 +142,7 @@ export async function runJobs(env) {
     try { ran += await sendDueReminders(env); } catch (e) { console.error('reminders', e); }
     // 8 PM local: one push to keep a streak alive
     try { ran += await sendStreakEvening(env, { pushTo, limited }); } catch (e) { console.error('streak evening', e); }
+    try { ran += await sendRenewalNotices(env); } catch (e) { console.error('renewal notices', e); }
     // cloud tasks that were approved/queued (e.g. from missions or Claude) run here, with backoff between attempts
     const due = await all(env.DB, `SELECT * FROM tasks WHERE target='cloud' AND status='queued' AND (run_at IS NULL OR run_at<=?) ORDER BY created_at LIMIT 25`, now());
     for (const t of due) {

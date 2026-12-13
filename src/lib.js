@@ -122,3 +122,22 @@ export async function sendMail(env, to, subject, text, html) {
   const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from, to: [to], subject, text, html: body, reply_to: env.SUPPORT_EMAIL || undefined }) });
   if (!r.ok) console.error('email', r.status, (await r.text()).slice(0, 200)); return r.ok;
 }
+
+/* ---------- sign-up consent: Terms version and minimum age ---------- */
+export const TERMS_VERSION = '2026-12-13';
+export const MIN_AGE = 13;
+// Age in whole years from a YYYY-MM-DD birth date, or null if the date isn't real / is in the future / is silly.
+export function ageFrom(bd, today = new Date()) {
+  const mt = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(bd || '')); if (!mt) return null;
+  const [y, m, d] = [+mt[1], +mt[2], +mt[3]], dt = new Date(Date.UTC(y, m - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d || dt > today || y < 1900) return null;
+  let a = today.getUTCFullYear() - y; if (today.getUTCMonth() + 1 < m || (today.getUTCMonth() + 1 === m && today.getUTCDate() < d)) a--;
+  return a;
+}
+// Checks a sign-up / consent request. Throws a friendly error; returns nothing when all is well.
+export function checkConsent(body) {
+  const a = ageFrom(body.birthdate);
+  if (a === null) bad('Please enter your real date of birth.');
+  if (a < MIN_AGE) bad(`Sorry, you need to be at least ${MIN_AGE} to use Orion.`, 403);
+  if (body.agreeTerms !== true) bad('Please agree to the Terms of Service and Privacy Policy to continue.');
+}

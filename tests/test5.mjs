@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
-const sqlite = new DatabaseSync(':memory:'); for (const f of ['0001_init.sql', '0002_memory.sql', '0003_connected_intelligence.sql', '0004_billing.sql', '0005_orion_plus.sql', '0006_streaks.sql', '0007_voice_email_hooks.sql', '0008_streak_shields.sql', '0009_streak_comeback_nudges.sql', '0010_founders.sql', '0011_notifications.sql', '0016_user_country.sql']) sqlite.exec(fs.readFileSync(ROOT + '/migrations/' + f, 'utf8'));
+const sqlite = new DatabaseSync(':memory:'); for (const f of ['0001_init.sql', '0002_memory.sql', '0003_connected_intelligence.sql', '0004_billing.sql', '0005_orion_plus.sql', '0006_streaks.sql', '0007_voice_email_hooks.sql', '0008_streak_shields.sql', '0009_streak_comeback_nudges.sql', '0010_founders.sql', '0011_notifications.sql', '0016_user_country.sql', '0017_consent.sql']) sqlite.exec(fs.readFileSync(ROOT + '/migrations/' + f, 'utf8'));
 const norm = v => v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v;
 const DB = { prepare(sql) { const st = sqlite.prepare(sql); let ps = []; const o = { bind(...p) { ps = p.map(norm); return o; }, async all() { return { results: st.all(...ps) }; }, async first() { return st.get(...ps) ?? null; }, async run() { const r = st.run(...ps); return { meta: { changes: Number(r.changes) } }; } }; return o; } };
 globalThis.caches = { default: { match: async () => null, put: async () => {} } };
@@ -17,19 +17,19 @@ const ok = (c, l) => { console.log((c ? 'PASS ' : 'FAIL ') + l); if (!c) process
 const sign = (payload, secret = 'whsec_test', t = Math.floor(Date.now() / 1000)) => `t=${t},v1=${crypto.createHmac('sha256', secret).update(`${t}.${payload}`).digest('hex')}`;
 
 const me = (await call('GET', '/api/me')).body;
-let r = await call('POST', '/api/billing/checkout', {}, base); ok(r.status === 503 && /not set up/.test(r.body.error), 'without Stripe keys: clear message, nothing charged');
+let r = await call('POST', '/api/billing/checkout', { agreeRenewal: true }, base); ok(r.status === 503 && /not set up/.test(r.body.error), 'without Stripe keys: clear message, nothing charged');
 r = await call('GET', '/api/billing'); ok(r.body.price === 9.99 && r.body.plan === 'Orion Plus' && /Renews every month/.test(r.body.renews) && r.body.subscription === null && !r.body.plus, 'plan shows Orion Plus at $9.99 with renewal terms, not active');
 r = await call('POST', '/api/agents', { name: 'Nova' }); ok(r.status === 402, 'server refuses a second Orion without Plus');
-r = await call('POST', '/api/billing/checkout', {}); ok(r.body.url?.startsWith('https://checkout.stripe.com/') && sent[0].body.includes('price_5') && sent[0].body.includes('client_reference_id=' + me.id), 'checkout opens Stripe for the Plus price, tied to this account');
+r = await call('POST', '/api/billing/checkout', { agreeRenewal: true }); ok(r.body.url?.startsWith('https://checkout.stripe.com/') && sent[0].body.includes('price_5') && sent[0].body.includes('client_reference_id=' + me.id), 'checkout opens Stripe for the Plus price, tied to this account');
 ok(!(await call('GET', '/api/billing')).body.plus, 'starting checkout alone does not unlock anything (no fake success)');
 { const f0 = globalThis.fetch; let hdr = null, bodyS = '';
   globalThis.fetch = async (url, init = {}) => { if (String(url).includes('checkout/sessions')) { hdr = init.headers; bodyS = String(init.body); return Response.json({ id: 'cs_e', client_secret: 'cs_e_secret' }); } return f0(url, init); };
   const envE = { ...env, STRIPE_PUBLISHABLE_KEY: 'pk_test_e' };
-  const e1 = await call('POST', '/api/billing/checkout', { embedded: true }, envE); const q = new URLSearchParams(bodyS);
+  const e1 = await call('POST', '/api/billing/checkout', { embedded: true, agreeRenewal: true }, envE); const q = new URLSearchParams(bodyS);
   ok(e1.body.client_secret === 'cs_e_secret' && e1.body.publishable_key === 'pk_test_e' && !e1.body.url, 'embedded form: returns the client secret and the public key, never a redirect');
   ok(q.get('ui_mode') === 'form' && q.get('billing_address_collection') === 'auto' && q.get('phone_number_collection[enabled]') === 'false' && q.get('automatic_tax[enabled]') === 'false' && q.get('payment_method_collection') === 'always' && q.get('submit_type') === 'auto' && q.get('integration_identifier') === 'custom_embedded_web_0001', 'embedded form: Checkout Studio settings sent exactly');
   ok(q.get('return_url') === 'https://orion.test/#second?paid=1&session_id={CHECKOUT_SESSION_ID}' && !q.has('success_url') && !q.has('cancel_url') && q.get('client_reference_id') === me.id && hdr['Stripe-Version'] === '2026-03-25.dahlia', 'embedded form: return page kept, old redirect URLs removed, Dahlia API version');
-  const e2 = await call('POST', '/api/billing/checkout', { embedded: true }, env); ok(String(e2.body.url || '').length > 0 || e2.status === 200, 'without a publishable key it falls back to the Stripe page');
+  const e2 = await call('POST', '/api/billing/checkout', { embedded: true, agreeRenewal: true }, env); ok(String(e2.body.url || '').length > 0 || e2.status === 200, 'without a publishable key it falls back to the Stripe page');
   globalThis.fetch = f0; }
 const second = sqlite.prepare(`SELECT id FROM agents WHERE user_id=? LIMIT 1`).get(me.id).id;
 r = await call('PATCH', '/api/agents/' + second, { mode: 'supervisor' }); 
@@ -43,7 +43,7 @@ const envAI = { ...env, AI: { run: async (m, i) => m.includes('bge') ? { data: [
 r = await call('POST', '/api/assist', { text: 'hello', agentId: nova }, envAI); ok(/Keep it formal/.test(r.body.reply) && /Nova/.test(r.body.reply) === false || /formal/.test(r.body.reply), 'the second Orion answers with its own instructions');
 const own = sqlite.prepare(`SELECT agent_id FROM messages WHERE role='user' ORDER BY created_at DESC LIMIT 1`).get(); ok(own?.agent_id === nova, 'its conversation is stored under the second Orion');
 r = await call('POST', '/api/billing/webhook', evt, env, { 'stripe-signature': sign(evt) }); ok(sqlite.prepare(`SELECT count(*) n FROM subscriptions`).get().n === 1, 'repeated webhook does not double-subscribe');
-r = await call('POST', '/api/billing/checkout', {}); ok(r.status === 409, 'cannot buy a second Orion twice');
+r = await call('POST', '/api/billing/checkout', { agreeRenewal: true }); ok(r.status === 409, 'cannot buy a second Orion twice');
 r = await call('POST', '/api/billing/portal', {}); ok(r.body.url?.includes('billing.stripe.com') && sent.at(-1).body.includes('cus_1'), 'portal opens for the right customer');
 const inv = JSON.stringify({ type: 'invoice.payment_failed', data: { object: { subscription: 'sub_1', payment_intent: 'pi_1', amount_due: 500 } } });
 await call('POST', '/api/billing/webhook', inv, env, { 'stripe-signature': sign(inv) }); ok(sqlite.prepare(`SELECT status FROM subscriptions`).get().status === 'past_due' && sqlite.prepare(`SELECT status FROM payments`).get().status === 'failed', 'failed payment marks the plan past due');

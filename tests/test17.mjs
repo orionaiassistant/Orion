@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
-const sqlite = new DatabaseSync(':memory:'); for (const f of ['0001_init.sql', '0002_memory.sql', '0003_connected_intelligence.sql', '0004_billing.sql', '0005_orion_plus.sql', '0006_streaks.sql', '0007_voice_email_hooks.sql', '0008_streak_shields.sql', '0009_streak_comeback_nudges.sql', '0010_founders.sql', '0011_notifications.sql', '0012_messages.sql', '0013_user_passwords.sql', '0014_projects_cheers.sql', '0015_voice_usage.sql', '0016_user_country.sql']) sqlite.exec(fs.readFileSync(ROOT + '/migrations/' + f, 'utf8'));
+const sqlite = new DatabaseSync(':memory:'); for (const f of ['0001_init.sql', '0002_memory.sql', '0003_connected_intelligence.sql', '0004_billing.sql', '0005_orion_plus.sql', '0006_streaks.sql', '0007_voice_email_hooks.sql', '0008_streak_shields.sql', '0009_streak_comeback_nudges.sql', '0010_founders.sql', '0011_notifications.sql', '0012_messages.sql', '0013_user_passwords.sql', '0014_projects_cheers.sql', '0015_voice_usage.sql', '0016_user_country.sql', '0017_consent.sql']) sqlite.exec(fs.readFileSync(ROOT + '/migrations/' + f, 'utf8'));
 const norm = v => v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v;
 const DB = { prepare(sql) { const st = sqlite.prepare(sql); let ps = []; const o = { bind(...p) { ps = p.map(norm); return o; }, async all() { return { results: st.all(...ps) }; }, async first() { return st.get(...ps) ?? null; }, async run() { const r = st.run(...ps); return { meta: { changes: Number(r.changes) } }; } }; return o; } };
 globalThis.caches = { default: { match: async () => null, put: async () => {} } };
@@ -28,7 +28,7 @@ const call = async (m, p, b) => { const res = await worker.fetch(new Request('ht
 import { sendStreakEvening } from '../src/streaks.js';
 const jar = {};
 const as = async (who, m, p, b) => { cookie = jar[who] || ''; const r = await call(m, p, b); jar[who] = cookie; return r; };
-await as('s', 'GET', '/api/me'); await as('s', 'POST', '/api/auth/signup', { email: 'st@example.com', name: 's', password: 'BlueOcean42' });
+await as('s', 'GET', '/api/me'); await as('s', 'POST', '/api/auth/signup', { email: 'st@example.com', name: 's', password: 'BlueOcean42', birthdate: '1990-05-01', agreeTerms: true });
 const h = new Date().getUTCHours(); let o = 20 - h; if (o > 14) o -= 24; if (o < -12) o += 24;
 const tz = o === 0 ? 'Etc/GMT' : `Etc/GMT${o > 0 ? '-' : '+'}${Math.abs(o)}`;
 let r = await as('s', 'POST', '/api/streaks', { category: 'health', title: 'Drink water', kind: 'solo' });

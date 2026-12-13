@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
-const sqlite = new DatabaseSync(':memory:'); for (const f of ['0001_init.sql', '0002_memory.sql', '0003_connected_intelligence.sql', '0004_billing.sql', '0005_orion_plus.sql', '0006_streaks.sql', '0007_voice_email_hooks.sql', '0008_streak_shields.sql', '0009_streak_comeback_nudges.sql', '0010_founders.sql', '0011_notifications.sql', '0012_messages.sql', '0013_user_passwords.sql', '0014_projects_cheers.sql', '0015_voice_usage.sql', '0016_user_country.sql']) sqlite.exec(fs.readFileSync(ROOT + '/migrations/' + f, 'utf8'));
+const sqlite = new DatabaseSync(':memory:'); for (const f of ['0001_init.sql', '0002_memory.sql', '0003_connected_intelligence.sql', '0004_billing.sql', '0005_orion_plus.sql', '0006_streaks.sql', '0007_voice_email_hooks.sql', '0008_streak_shields.sql', '0009_streak_comeback_nudges.sql', '0010_founders.sql', '0011_notifications.sql', '0012_messages.sql', '0013_user_passwords.sql', '0014_projects_cheers.sql', '0015_voice_usage.sql', '0016_user_country.sql', '0017_consent.sql']) sqlite.exec(fs.readFileSync(ROOT + '/migrations/' + f, 'utf8'));
 const norm = v => v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v;
 const DB = { prepare(sql) { const st = sqlite.prepare(sql); let ps = []; const o = { bind(...p) { ps = p.map(norm); return o; }, async all() { return { results: st.all(...ps) }; }, async first() { return st.get(...ps) ?? null; }, async run() { const r = st.run(...ps); return { meta: { changes: Number(r.changes) } }; } }; return o; } };
 globalThis.caches = { default: { match: async () => null, put: async () => {} } };
@@ -26,7 +26,7 @@ const call = async (m, p, b) => { const res = await worker.fetch(new Request('ht
 
 const jar = {};
 const as = async (who, m, p, b) => { cookie = jar[who] || ''; const r = await call(m, p, b); jar[who] = cookie; return r; };
-await as('v', 'GET', '/api/me'); await as('v', 'POST', '/api/auth/signup', { email: 'vo@example.com', name: 'v', password: 'BlueOcean42' });
+await as('v', 'GET', '/api/me'); await as('v', 'POST', '/api/auth/signup', { email: 'vo@example.com', name: 'v', password: 'BlueOcean42', birthdate: '1990-05-01', agreeTerms: true });
 env.VOICE_PREMIUM_SEC_FREE = '10'; env.VOICE_TOTAL_SEC_FREE = '30'; env.VOICE_BUDGET_USD = '3';
 const seen = []; const prevRun = env.AI.run; env.AI.run = async (model, inp) => { seen.push(model); if (/tts|aura|inworld/.test(model)) return { audio: btoa('abc') }; return prevRun(model, inp); };
 const say = n => as('v', 'POST', '/api/voice', { text: 'x'.repeat(15 * n) });

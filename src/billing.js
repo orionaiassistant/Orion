@@ -8,8 +8,21 @@
 // Needs STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET. STRIPE_PRICE_ID is optional: without it, the $9.99/month price is created inline at checkout.
 // Access rule (hasPlus): 'active' or 'past_due' (Stripe is retrying a failed card). 'canceled' locks the second Orion; its data stays.
 // Without them the endpoints say plainly that payments aren't set up; nothing pretends to charge.
-import { json, bad, now, first, run, id, encryptText, decryptText, parseJSON } from './lib.js';
+import { json, bad, now, first, run, id, encryptText, decryptText, parseJSON, all, sendMail, limited } from './lib.js';
 import { founderWebhook } from './founders.js';
+
+/* Auto-renewal terms (California Bus. & Prof. Code 17600+). Shown next to the pay button, agreed to with a checkbox,
+   repeated in the confirmation email and once a year after that. Keep these three in step if the price ever changes. */
+export const RENEWAL_TERMS_V = 'plus-2026-12-13';
+export const RENEWAL_TERMS = 'Orion Plus costs $9.99 per month (plus any tax) and renews automatically every month until you cancel. You can cancel any time online in Orion (menu, then Orion Plus, then Manage subscription). If you cancel, you keep Plus until the end of the month you already paid for, and you will not be charged again.';
+const manageUrl = env => `${(env.APP_URL || 'https://orionaiassistant.com').replace(/\/$/, '')}/#second`;
+async function renewalEmail(env, to, first) {
+  const subject = first ? 'Your Orion Plus subscription is confirmed' : 'A yearly reminder about your Orion Plus subscription';
+  const text = `${first ? 'Thanks for subscribing to Orion Plus.' : 'This is your yearly reminder that your Orion Plus subscription is still active.'}\n\n` +
+    `Here are your subscription terms:\n${RENEWAL_TERMS}\n\nTo cancel or manage your subscription, open:\n${manageUrl(env)}\n\n` +
+    `Questions? Reply to this email or write to ${env.SUPPORT_EMAIL || 'support@orionaiassistant.com'}.`;
+  try { return await sendMail(env, to, subject, text); } catch { return false; }
+}
 
 const stripe = async (env, path, params, version) => {
   const r = await fetch('https://api.stripe.com/v1/' + path, { method: 'POST', signal: AbortSignal.timeout(15000), headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, 'Content-Type': 'application/x-www-form-urlencoded', ...(version ? { 'Stripe-Version': version } : {}) }, body: new URLSearchParams(params) });
@@ -24,12 +37,14 @@ const NOT_READY = 'Payments are not set up on this Orion server yet, so nothing 
 export async function billingApi(env, req, p, m, body, u) {
   if (p === '/api/billing' && m === 'GET') {
     const s = await first(env.DB, `SELECT status,started_at,canceled_at,current_period_end FROM subscriptions WHERE user_id=? ORDER BY started_at DESC LIMIT 1`, u.id);
-    return json({ available: ready(env), plan: 'Orion Plus', price: 9.99, currency: 'usd', interval: 'month', renews: 'Renews every month until you cancel. Cancel anytime; you keep Plus until the end of the paid month.', subscription: s || null, plus: await hasPlus(env, u.id) });
+    return json({ available: ready(env), plan: 'Orion Plus', price: 9.99, currency: 'usd', interval: 'month', terms: RENEWAL_TERMS, renews: 'Renews every month until you cancel. Cancel anytime; you keep Plus until the end of the paid month.', subscription: s || null, plus: await hasPlus(env, u.id) });
   }
   if (p === '/api/billing/checkout' && m === 'POST') {
     await ensureWebhook(env);
     if (!ready(env)) bad(NOT_READY, 503);
     if (await hasPlus(env, u.id)) bad('You already have Orion Plus. Manage it from Orion Plus in the menu.', 409);
+    if (body.agreeRenewal !== true) bad('Please tick the box to agree to the renewal terms before you pay.');
+    const consentAt = now();
     const base = env.APP_URL.replace(/\/$/, '');
     const embedded = !!body.embedded && !!env.STRIPE_PUBLISHABLE_KEY;
     const params = embedded
@@ -40,6 +55,10 @@ export async function billingApi(env, req, p, m, body, u) {
       : { mode: 'subscription', ...PLUS_LINE(env), 'line_items[0][quantity]': '1', client_reference_id: u.id, 'metadata[user_id]': u.id, 'subscription_data[metadata][user_id]': u.id,
           success_url: `${base}/#second?paid=1`, cancel_url: `${base}/#second?canceled=1`, allow_promotion_codes: 'false' };
     if (u.email) params.customer_email = u.email;
+    params['metadata[renewal_consent_at]'] = consentAt; params['metadata[renewal_terms]'] = RENEWAL_TERMS_V;
+    params['subscription_data[metadata][renewal_consent_at]'] = consentAt; params['subscription_data[metadata][renewal_terms]'] = RENEWAL_TERMS_V;
+    if (!embedded) params['custom_text[submit][message]'] = RENEWAL_TERMS;   // Stripe's hosted page shows the terms by the pay button too
+    await run(env.DB, `INSERT INTO activity(user_id,kind,detail) VALUES(?,?,?)`, u.id, 'renewal_consent', JSON.stringify({ at: consentAt, terms: RENEWAL_TERMS_V })).catch(() => { });
     const s = await stripe(env, 'checkout/sessions', params, embedded ? '2026-03-25.dahlia' : undefined);
     return json(embedded ? { client_secret: s.client_secret, publishable_key: env.STRIPE_PUBLISHABLE_KEY } : { url: s.url });
   }
@@ -94,8 +113,10 @@ export async function billingWebhook(env, req) {
   if (await founderWebhook(env, ev)) return json({ ok: true });              // one-time Founding Supporter contributions
   if (ev.type === 'checkout.session.completed' && o.mode === 'subscription') {
     const uid = o.client_reference_id || o.metadata?.user_id; if (!uid || !(await first(env.DB, `SELECT 1 FROM users WHERE id=?`, uid))) return json({ ok: true, ignored: 'unknown user' });
-    await run(env.DB, `INSERT INTO subscriptions(id,user_id,stripe_subscription_id,stripe_customer_id,status,price_cents) VALUES(?,?,?,?, 'active',999)
-      ON CONFLICT(stripe_subscription_id) DO UPDATE SET status='active',stripe_customer_id=excluded.stripe_customer_id`, id('sub_'), uid, o.subscription, o.customer);
+    const existed = await first(env.DB, `SELECT 1 FROM subscriptions WHERE stripe_subscription_id=?`, o.subscription);
+    await run(env.DB, `INSERT INTO subscriptions(id,user_id,stripe_subscription_id,stripe_customer_id,status,price_cents,renewal_consent_at,renewal_terms) VALUES(?,?,?,?, 'active',999,?,?)
+      ON CONFLICT(stripe_subscription_id) DO UPDATE SET status='active',stripe_customer_id=excluded.stripe_customer_id`, id('sub_'), uid, o.subscription, o.customer, o.metadata?.renewal_consent_at || null, o.metadata?.renewal_terms || null);
+    if (!existed) { const to = (await first(env.DB, `SELECT email FROM users WHERE id=?`, uid))?.email || o.customer_details?.email || o.customer_email; if (to) await renewalEmail(env, to, true); }
     await syncAgents(env, uid);
     await run(env.DB, `INSERT INTO activity(user_id,kind,detail) VALUES(?,?,?)`, uid, 'subscribed', JSON.stringify({ plan: 'Orion Plus', price: '$9.99/month' }));
   } else if (ev.type?.startsWith('customer.subscription.')) {
@@ -118,4 +139,15 @@ export const hasPlus = async (env, uid) => !!(await first(env.DB, `SELECT 1 FROM
 export async function syncAgents(env, uid) {
   const on = await hasPlus(env, uid);
   await run(env.DB, `UPDATE agents SET status=? WHERE user_id=? AND is_second=1 AND status IN ('available','locked')`, on ? 'available' : 'locked', uid);
+}
+
+/* Once a year after someone subscribes, remind them of the renewal terms and how to cancel. Runs with the scheduled jobs. */
+export async function sendRenewalNotices(env) {
+  if (await limited(env, 'job:renewal', 1, 3600e3)) return 0;                     // at most once an hour
+  const yearAgo = new Date(Date.now() - 365 * 864e5).toISOString();
+  const due = await all(env.DB, `SELECT s.id,u.email FROM subscriptions s JOIN users u ON u.id=s.user_id WHERE s.status='active' AND u.email IS NOT NULL
+    AND coalesce(s.renewal_notice_at,s.started_at) <= ? LIMIT 50`, yearAgo);
+  let sent = 0;
+  for (const r of due) if (await renewalEmail(env, r.email, false)) { await run(env.DB, `UPDATE subscriptions SET renewal_notice_at=? WHERE id=?`, now(), r.id); sent++; }
+  return sent;
 }

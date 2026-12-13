@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
-const sqlite = new DatabaseSync(':memory:'); for (const f of ['0001_init.sql', '0002_memory.sql', '0003_connected_intelligence.sql', '0004_billing.sql', '0005_orion_plus.sql', '0006_streaks.sql', '0007_voice_email_hooks.sql', '0008_streak_shields.sql', '0009_streak_comeback_nudges.sql', '0010_founders.sql', '0011_notifications.sql', '0012_messages.sql', '0013_user_passwords.sql', '0016_user_country.sql']) sqlite.exec(fs.readFileSync(ROOT + '/migrations/' + f, 'utf8'));
+const sqlite = new DatabaseSync(':memory:'); for (const f of ['0001_init.sql', '0002_memory.sql', '0003_connected_intelligence.sql', '0004_billing.sql', '0005_orion_plus.sql', '0006_streaks.sql', '0007_voice_email_hooks.sql', '0008_streak_shields.sql', '0009_streak_comeback_nudges.sql', '0010_founders.sql', '0011_notifications.sql', '0012_messages.sql', '0013_user_passwords.sql', '0016_user_country.sql', '0017_consent.sql']) sqlite.exec(fs.readFileSync(ROOT + '/migrations/' + f, 'utf8'));
 const norm = v => v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v;
 const DB = { prepare(sql) { const st = sqlite.prepare(sql); let ps = []; const o = { bind(...p) { ps = p.map(norm); return o; }, async all() { return { results: st.all(...ps) }; }, async first() { return st.get(...ps) ?? null; }, async run() { const r = st.run(...ps); return { meta: { changes: Number(r.changes) } }; } }; return o; } };
 globalThis.caches = { default: { match: async () => null, put: async () => {} } };
@@ -25,12 +25,12 @@ const call = async (m, p, b) => { const res = await worker.fetch(new Request('ht
 
 const ctxw = { waitUntil(p) { return p } };
 await call("GET","/api/me");
-let s = await call('POST', '/api/auth/signup', { email: 'sam@example.com', name: 'Sam Park', password: 'short' }); ok(s.status === 400 && /8 characters/.test(s.body.error), 'sign-up: weak password is refused with a clear reason');
-s = await call('POST', '/api/auth/signup', { email: 'sam@example.com', name: 'Sam Park', password: 'BlueOcean42' }); await new Promise(r => setTimeout(r, 20));
+let s = await call('POST', '/api/auth/signup', { email: 'sam@example.com', name: 'Sam Park', password: 'short', birthdate: '1990-05-01', agreeTerms: true }); ok(s.status === 400 && /8 characters/.test(s.body.error), 'sign-up: weak password is refused with a clear reason');
+s = await call('POST', '/api/auth/signup', { email: 'sam@example.com', name: 'Sam Park', password: 'BlueOcean42', birthdate: '1990-05-01', agreeTerms: true }); await new Promise(r => setTimeout(r, 20));
 const urow = sqlite.prepare(`SELECT id,email,name,password_hash FROM users WHERE email='sam@example.com'`).get();
 ok(s.status === 201 && urow && /^pbkdf2\$/.test(urow.password_hash) && urow.name === 'Sam Park', 'sign-up: account saved with a hashed password (never plain text)');
 ok(mails.some(x => x.subject === 'Welcome to Orion' && /api\/auth\/verify\?t=/.test(x.html)), 'sign-up: welcome email with a confirm link');
-s = await call('POST', '/api/auth/signup', { email: 'SAM@example.com', password: 'BlueOcean42' }); ok(s.status === 409, 'sign-up: the same email twice is refused');
+s = await call('POST', '/api/auth/signup', { email: 'SAM@example.com', password: 'BlueOcean42', birthdate: '1990-05-01', agreeTerms: true }); ok(s.status === 409, 'sign-up: the same email twice is refused');
 cookie = ''; await call('GET', '/api/me');
 s = await call('POST', '/api/auth/login', { email: 'sam@example.com', password: 'WrongPass99' }); ok(s.status === 401 && /don't match/.test(s.body.error), 'login: wrong password is refused');
 s = await call('POST', '/api/auth/login', { email: 'Sam@Example.com', password: 'BlueOcean42' }); ok(s.status === 200, 'login: right password works (email is not case sensitive)');
