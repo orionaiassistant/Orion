@@ -4332,3 +4332,19 @@ body.st-land #stshow{background:var(--st-paper)!important}
 .st-pill{padding:0 .26em .06em;line-height:1.04}
 /* v94.2: before the live orb draws, show a still of the current orb (not the old design) */
 .nx:not(.sm):not(.o8on){background:url(img/orb-192.png) center/100% no-repeat}
+/* v94.3: showcase on phones = tidy tabs + one caption + whole screen card */
+@media (max-width:899px){
+ .st-show{padding:56px 20px 64px}
+ .st-in{gap:22px}
+ .st-left{text-align:center}
+ .st-list{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:14px}
+ .st-list li{display:contents}
+ .st-list li button{font:700 17px/1 var(--f);letter-spacing:-.01em;padding:11px 16px;border-radius:999px;background:#EDEBE5;color:#4A4F63;min-height:0}
+ .st-list li button i{display:none}
+ .st-list li.on button{background:#0B0B14;color:#fff}
+ .st-list li p{display:none}
+ .st-list li.on p{display:block;order:99;flex-basis:100%;max-height:none;opacity:1;margin:10px auto 0;text-align:center;font-size:16px}
+ .st-card{width:min(100%,360px)}
+ .st-right::before{width:min(100%,380px)}
+}
+.st-card img{object-fit:cover;object-position:center}
