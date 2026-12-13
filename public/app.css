@@ -4325,3 +4325,8 @@ body.st-land .lhero{background:radial-gradient(60% 50% at 75% 30%,rgba(109,91,25
 body.st-land .lhero .btn.lg:not(.ghost),body.st-land .lnav .btn,body.st-land .lfin .btn:not(.ghost){background:var(--st-ink)!important;background-image:none!important;box-shadow:0 14px 30px -16px rgba(11,11,20,.55)!important}
 body.st-land .lnav{background:rgba(248,247,243,.85)!important}
 body.st-land #stshow{background:var(--st-paper)!important}
+/* v94.1: keep "Your day," fully visible above the pill */
+.st-hero .hx{line-height:1.06!important}
+.st-l+.st-l{margin-top:.1em}
+.st-l{position:relative}.st-l:first-child{z-index:2}
+.st-pill{padding:0 .26em .06em;line-height:1.04}
