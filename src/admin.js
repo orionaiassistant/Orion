@@ -1,5 +1,6 @@
 // Admin Control Center API (/admin/api/*). Separate accounts, sessions and cookie from customers.
 import { voiceLabApi } from './voice.js';
+import { chat } from './ai.js';
 import { json, bad, str, id, now, addMs, all, first, run, cookies, setCookie, sha256, token, emailOk, parseJSON, limited, clientIp, sendMail, emailHtml,
   hashPassword, checkPassword, passwordProblems, newTotpSecret, verifyTotp, totpUri } from './lib.js';
 
@@ -81,6 +82,71 @@ export async function adminApi(req, env, url) {
   // ---------- data (real queries only) ----------
   const month = new Date(); month.setUTCDate(1); month.setUTCHours(0, 0, 0, 0); const M = month.toISOString(), ago = d => new Date(Date.now() - d * 864e5).toISOString();
   if (p.startsWith('/voicelab')) { const s = await need(); const r = await voiceLabApi(env, p, m, body, s); if (r) return r; }
+
+  /* ---------- Admin Orion: a briefing on arrival, and a chat about the real numbers ---------- */
+  const COUNTRY = c => { try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(c) } catch { return c } };
+  async function adminStats(fin) {
+    const day0 = new Date(); day0.setUTCHours(0, 0, 0, 0); const D0 = day0.toISOString(), Y0 = new Date(day0 - 864e5).toISOString();
+    const q = async (sql, ...a) => { try { return (await first(env.DB, sql, ...a)) || {} } catch { return {} } }, qa = async (sql, ...a) => { try { return await all(env.DB, sql, ...a) } catch { return [] } };
+    const [u, act, today, yday, wk, countries, subs, ai, tk, sg, chk, voice, plus, recentSug, sources] = await Promise.all([
+      q(`SELECT count(*) n, sum(email IS NOT NULL) accounts FROM users WHERE status<>'deleted'`),
+      q(`SELECT sum(last_active_at>?) dau, sum(last_active_at>?) wau, sum(last_active_at>?) mau FROM users WHERE status<>'deleted'`, ago(1), ago(7), ago(30)),
+      q(`SELECT count(*) visitors, sum(email IS NOT NULL) signups FROM users WHERE created_at>=?`, D0),
+      q(`SELECT count(*) visitors, sum(email IS NOT NULL) signups FROM users WHERE created_at>=? AND created_at<?`, Y0, D0),
+      q(`SELECT count(*) visitors, sum(email IS NOT NULL) signups FROM users WHERE created_at>?`, ago(7)),
+      qa(`SELECT country, count(*) people, sum(email IS NOT NULL) accounts FROM users WHERE status<>'deleted' AND country IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 12`),
+      q(`SELECT count(*) n, coalesce(sum(price_cents),0) mrr FROM subscriptions WHERE status='active'`),
+      q(`SELECT count(*) msgs, coalesce(sum(cost_cents),0) cost FROM usage_events WHERE kind='ai_message' AND created_at>?`, ago(1)),
+      q(`SELECT count(*) n FROM support_tickets WHERE status='Open'`),
+      q(`SELECT count(*) n FROM suggestions WHERE status='New'`),
+      q(`SELECT count(*) n, count(DISTINCT user_id) people FROM streak_days WHERE day=?`, D0.slice(0, 10)),
+      q(`SELECT cost_micro FROM voice_usage WHERE user_id='_global' AND day=?`, D0.slice(0, 7)),
+      q(`SELECT count(*) n FROM subscriptions WHERE status='active' AND started_at>?`, ago(7)),
+      qa(`SELECT title, category FROM suggestions WHERE created_at>? ORDER BY created_at DESC LIMIT 3`, ago(7)),
+      qa(`SELECT coalesce(json_extract(prefs,'$.src.utm_source'),'direct') source, count(*) people FROM users WHERE created_at>? GROUP BY 1 ORDER BY 2 DESC LIMIT 5`, ago(7))]);
+    let version = null; try { const r = await env.ASSETS.fetch(new Request('https://assets.local/version.json')); version = r.ok ? (await r.json()).v : null } catch { }
+    return {
+      asOf: new Date().toISOString(), version,
+      people: { total: u.n || 0, accounts: u.accounts || 0, activeToday: act.dau || 0, activeThisWeek: act.wau || 0, activeThisMonth: act.mau || 0 },
+      today: { visitors: today.visitors || 0, signups: today.signups || 0 }, yesterday: { visitors: yday.visitors || 0, signups: yday.signups || 0 }, last7Days: { visitors: wk.visitors || 0, signups: wk.signups || 0 },
+      countries: countries.map(c => ({ country: COUNTRY(c.country), code: c.country, people: c.people, accounts: c.accounts || 0 })),
+      topSources7d: sources, streakCheckinsToday: { checkins: chk.n || 0, people: chk.people || 0 },
+      plus: { active: subs.n || 0, newThisWeek: plus.n || 0, mrrUSD: fin ? (subs.mrr || 0) / 100 : 'hidden for your role' },
+      ai24h: { messages: ai.msgs || 0, costUSD: fin ? (ai.cost || 0) / 100 : 'hidden for your role' }, premiumVoiceThisMonthUSD: ((voice?.cost_micro) || 0) / 1e6,
+      inbox: { openSupportTickets: tk.n || 0, newSuggestions: sg.n || 0, latestSuggestions: recentSug }
+    };
+  }
+  const ADMIN_SYS = `You are Orion, speaking privately with the person who runs the Orion app (the admin). You have live numbers from Orion's database, given below as JSON.
+Rules: only state numbers that are in the data; if something isn't in the data, say you don't have it. Never invent users, quotes or figures. People are counted, never named. Be brief, warm and useful, like a sharp chief of staff. Plain text, no markdown headings; short lines are fine.`;
+  if (p === '/briefing' && m === 'GET') {
+    const s = await need(), fin = can(s, 'billing'), st = await adminStats(fin);
+    const cacheKey = 'admin_brief_' + (fin ? 'f' : 'n'), cached = await first(env.DB, `SELECT value,updated_at FROM site_content WHERE key=?`, cacheKey).catch(() => null);
+    if (cached && Date.now() - new Date(cached.updated_at) < 15 * 60e3 && url.searchParams.get('fresh') !== '1') { const c = parseJSON(cached.value, {}); return json({ stats: st, text: c.text, ai: c.ai, cached: true }); }
+    let text = null, ai = false;
+    try {
+      const r = await chat(env, { system: ADMIN_SYS + '\n\nDATA:\n' + JSON.stringify(st), messages: [{ role: 'user', content: 'Give me my briefing for right now in 4 to 6 short lines: how many people, growth today vs yesterday, where people are from, what needs my attention (support, suggestions), and one suggestion for what to do next. Start with a one-line greeting.' }], light: true, maxTokens: 380 });
+      if (r?.text) { text = String(r.text).trim().slice(0, 1400); ai = true; }
+    } catch { }
+    if (!text) {
+      const top = st.countries.slice(0, 3).map(c => `${c.country} (${c.people})`).join(', ');
+      text = [`Here's where Orion stands.`, `${st.people.total} people in total, ${st.people.accounts} with accounts. ${st.people.activeToday} active today, ${st.people.activeThisWeek} this week.`,
+        `Today: ${st.today.visitors} visitors and ${st.today.signups} sign-ups (yesterday: ${st.yesterday.visitors} and ${st.yesterday.signups}).`,
+        top ? `Top countries: ${top}.` : `Countries will show here as people visit (Orion just started recording them).`,
+        `Needs you: ${st.inbox.openSupportTickets} open support tickets, ${st.inbox.newSuggestions} new suggestions.`].join('\n');
+    }
+    await run(env.DB, `INSERT INTO site_content(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')`, cacheKey, JSON.stringify({ text, ai })).catch(() => { });
+    return json({ stats: st, text, ai });
+  }
+  if (p === '/assistant' && m === 'POST') {
+    const s = await need(), fin = can(s, 'billing');
+    if (await limited(env, 'admin-orion:' + s.id, 60, 3600e3)) bad('That is a lot of questions for one hour. Try again soon.', 429);
+    const msgs = (Array.isArray(body.messages) ? body.messages : []).slice(-12).map(x => ({ role: x.role === 'assistant' ? 'assistant' : 'user', content: str(x.content, 1500) })).filter(x => x.content);
+    if (!msgs.length || msgs[msgs.length - 1].role !== 'user') bad('Ask me something.');
+    const st = await adminStats(fin);
+    const r = await chat(env, { system: ADMIN_SYS + '\n\nDATA:\n' + JSON.stringify(st), messages: msgs, maxTokens: 600 }).catch(() => null);
+    if (!r?.text) bad('Orion could not answer right now. Try again in a moment.', 503);
+    return json({ reply: String(r.text).trim(), stats: st });
+  }
   if (p === '/dashboard' && m === 'GET') {
     const s = await need(), fin = can(s, 'billing');
     const [u, act, subs, canc, ai, ph, recent, tasks] = await Promise.all([

@@ -18,8 +18,8 @@ const SID = '__Host-orion_sid', YEAR = 31536000;
 export async function session(req, env, create = true) {
   const tok = cookies(req)[SID];
   if (tok) {
-    const s = await first(env.DB, `SELECT u.id,u.email,u.name,u.status,u.prefs FROM user_sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?`, await sha256(tok), now());
-    if (s && s.status === 'active') { if (Math.random() < 0.1) await run(env.DB, `UPDATE users SET last_active_at=? WHERE id=?`, now(), s.id); return { user: s }; }
+    const s = await first(env.DB, `SELECT u.id,u.email,u.name,u.status,u.prefs,u.country FROM user_sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?`, await sha256(tok), now());
+    if (s && s.status === 'active') { const cc = /^[A-Z]{2}$/.test(req.cf?.country || '') && req.cf.country !== 'XX' && req.cf.country !== 'T1' ? req.cf.country : null; if (Math.random() < 0.1 || (cc && cc !== s.country)) await run(env.DB, `UPDATE users SET last_active_at=?,country=coalesce(?,country) WHERE id=?`, now(), cc, s.id); return { user: s }; }
     if (s && s.status !== 'active') throw new HttpError(403, 'This account is paused. Contact support.');
   }
   if (!create) return { user: null };
@@ -27,7 +27,7 @@ export async function session(req, env, create = true) {
   const uid = id('u_'), t = token();
   /* where this visitor came from (ad campaign tags), kept so the admin can see which ads bring people in */
   let src = null; try { const raw = req.headers.get('x-orion-src'); if (raw) { const o = JSON.parse(decodeURIComponent(raw).slice(0, 800)), keep = {}; for (const k of ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term', 'ref', 'landed']) if (typeof o[k] === 'string') keep[k] = o[k].slice(0, 80); if (Object.keys(keep).length) src = keep; } } catch { }
-  await run(env.DB, `INSERT INTO users(id,last_active_at,prefs) VALUES(?,?,?)`, uid, now(), JSON.stringify(src ? { src } : {}));
+  await run(env.DB, `INSERT INTO users(id,last_active_at,prefs,country) VALUES(?,?,?,?)`, uid, now(), JSON.stringify(src ? { src } : {}), /^[A-Z]{2}$/.test(req.cf?.country || '') ? req.cf.country : null);
   await run(env.DB, `INSERT INTO agents(id,user_id,name) VALUES(?,?,'Orion')`, id('a_'), uid);
   await run(env.DB, `INSERT INTO user_sessions(token_hash,user_id,expires_at) VALUES(?,?,?)`, await sha256(t), uid, addMs(YEAR * 1000));
   return { user: { id: uid, email: null, prefs: '{}' }, setCookie: setCookie(SID, t, YEAR) };
