@@ -86,7 +86,7 @@ export async function limited(env, key, max, windowMs) {
 const escH = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 /* Orion's email look: the logo at the top, a clean white card, one clear button, a quiet footer. */
 export function emailHtml(env, { title, intro = '', blocks = '', cta = null, footer = '' }) {
-  const app = env.APP_URL || 'https://orionaiassistant.com', logo = `${app}/email-logo.png`;
+  const app = env.APP_URL || 'https://orionaiassistant.com', logo = `${app}/email-logo-2.png`;
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escH(title)}</title></head>
 <body style="margin:0;padding:0;background:#F3F6FC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Roboto,Helvetica,Arial,sans-serif;color:#0F172A">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F3F6FC;padding:28px 12px"><tr><td align="center">
