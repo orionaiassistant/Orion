@@ -44,7 +44,7 @@ let gcfDownUntil = 0;   // if Cloudflare can't run it (e.g. no credits), skip it
 
 /* Each mode keeps the same voice but changes its delivery. */
 export const DELIVERY = {
-  standard: { speed: 1.0, stability: 0.5, style: 0.25, cue: 'friendly and natural' },
+  standard: { speed: 0.98, stability: 0.6, style: 0.22, cue: 'composed, refined and quietly warm, like a trusted butler, with a soft British polish' },
   polaris:  { speed: 1.04, stability: 0.62, style: 0.18, cue: 'calm, clear and confident' },
   nova:     { speed: 1.08, stability: 0.38, style: 0.55, cue: 'energetic and inventive' },
   atlas:    { speed: 0.96, stability: 0.66, style: 0.2, cue: 'thoughtful and grounded' },
@@ -137,7 +137,7 @@ export async function speak(env, { text, voice, mode, tone = 'neutral', engine, 
       if (e === 'gcf') {
         if (!env.AI) throw new Error('no AI binding');
         const cue = [d.cue, TONES[T]].filter(Boolean).join(', ');
-        const text = env.GEMINI_CUES === '0' ? say : `Say this in a ${cue} way, like a calm, brilliant assistant: ${say}`;
+        const text = env.GEMINI_CUES === '0' ? say : `Say this in a ${cue} way, like a calm, impeccably polite AI butler: unhurried, articulate, gently warm, with a soft British polish and a hint of dry wit: ${say}`;
         try {
           const out = await withTimeout(env.AI.run(GEMINI_CF_MODEL, { text, voice: gvoice && GEMINI_PRESETS.includes(gvoice) ? gvoice : (env.GEMINI_VOICE || 'Algieba'), temperature: 0.7 },
             env.AI_GATEWAY ? { gateway: { id: env.AI_GATEWAY } } : undefined), parseInt(env.GEMINI_TIMEOUT_MS || '4500', 10));

@@ -43,6 +43,6 @@ r = await adm('POST', '/email/test'); ok(!r.body.ok && /not verified/.test(r.bod
 // welcome email and branded emails
 globalThis.fetch = async (url, init = {}) => { if (String(url).startsWith('https://api.resend.com/')) { mails.push(JSON.parse(init.body)); return Response.json({ id: 'm2' }); } return Response.json({}); };
 r = await call('POST', '/api/signin', { email: 'new@example.com', name: 'Jamie Lee', welcome: true });
-{ const w = mails.at(-1); ok(r.body.ok && w.subject === 'Welcome to Orion' && /email-logo\.png/.test(w.html) && /Confirm my email/.test(w.html) && /\/api\/signin\/verify\?t=/.test(w.html) && /Hi Jamie,/.test(w.html) && w.text.includes('verify?t='), 'welcome email: logo, greeting by name, confirm button, plain-text version');
+{ const w = mails.at(-1); ok(r.body.ok && w.subject === 'Welcome to Orion' && /email-logo(-2)?\.png/.test(w.html) && /Confirm my email/.test(w.html) && /\/api\/signin\/verify\?t=/.test(w.html) && /Hi Jamie,/.test(w.html) && w.text.includes('verify?t='), 'welcome email: logo, greeting by name, confirm button, plain-text version');
   ok(sqlite.prepare(`SELECT name FROM users WHERE id=?`).get(uid).name !== null, 'the name is saved'); }
 r = await call('POST', '/api/signin', { email: 'new@example.com' }); ok(/Sign in to Orion/.test(mails.at(-1).html) && /email-logo/.test(mails.at(-1).html), 'every email carries the Orion logo and one clear button');
