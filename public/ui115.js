@@ -1,0 +1,2 @@
+streakSec=(old=>function(){let h=old();const a=h.indexOf('<p class="sub">'),b=h.indexOf('<div class="lscat">');if(a<0||b<0||b<a)return h;const pts=[["users","Streaks with friends"],["shield","Shields cover a missed day"],["trophy","A global leaderboard"],["streak","Badges as you grow"]];return h.slice(0,a)+`<p class="sub">Check in once a day and watch Sparky, your streak star, grow.</p>
+ <ul class="lsl ls2">${pts.map(([i,t])=>`<li>${ic(i,16)}<span>${t}</span></li>`).join("")}</ul>`+h.slice(b)})(streakSec);try{render()}catch{}
