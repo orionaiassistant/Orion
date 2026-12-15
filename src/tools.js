@@ -17,7 +17,7 @@ export const TOOLS = [
   // ---- Orion's own memory and planning (no outside service needed) ----
   T('orion.today', "Today's overview", 'orion', 'read', 'cloud', 'Open reminders due today or overdue, and progress on each goal.', S({})),
   T('reminders.list', 'List reminders', 'orion', 'read', 'cloud', 'List reminders, soonest first.', S({ include_done: { type: 'boolean' } })),
-  T('reminders.add', 'Add reminder', 'orion', 'write', 'cloud', 'Add a reminder. Orion follows up by call or text per the user\'s settings.', S({ text: { type: 'string', maxLength: 300 }, due: { type: 'string', description: 'ISO 8601 with time zone' } }, ['text']), { defaultMode: 'allow' }),
+  T('reminders.add', 'Add reminder', 'orion', 'write', 'cloud', 'Add something to Orion\'s calendar (the This week view in the app). Use this whenever the person asks to add something to their calendar or to remind them. Orion sends a heads-up when it is due.', S({ text: { type: 'string', maxLength: 300 }, due: { type: 'string', description: 'ISO 8601 with time zone' } }, ['text']), { defaultMode: 'allow' }),
   T('reminders.complete', 'Complete reminder', 'orion', 'write', 'cloud', 'Mark a reminder done.', S({ id: { type: 'string' } }, ['id']), { defaultMode: 'allow' }),
   T('goals.list', 'Goals', 'orion', 'read', 'cloud', 'List goals with progress.', S({})),
   T('goals.log', 'Log goal progress', 'orion', 'write', 'cloud', 'Add progress to a goal found by title or id.', S({ goal: { type: 'string' }, amount: { type: 'number' } }, ['goal', 'amount']), { defaultMode: 'allow' }),
