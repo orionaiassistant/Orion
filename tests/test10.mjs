@@ -28,8 +28,8 @@ r = await call('POST', '/api/notify/me', { text: 'Call mom', at: new Date(Date.n
 const uid = sqlite.prepare(`SELECT id FROM users LIMIT 1`).get().id;
 sqlite.prepare(`INSERT INTO reminders(id,user_id,text,due_at) VALUES('rm1',?,'Pay rent',?)`).run(uid, new Date(Date.now() - 60e3).toISOString());
 const { runJobs } = await import('../src/index.js'); await runJobs(env);
-ok(sqlite.prepare(`SELECT notified FROM reminders WHERE id='rm1'`).get().notified === 1 && sqlite.prepare(`SELECT count(*) n FROM notif_inbox WHERE body='Pay rent'`).get().n === 1, 'a due reminder reaches the phone');
-await runJobs(env); ok(sqlite.prepare(`SELECT count(*) n FROM notif_inbox WHERE body='Pay rent'`).get().n === 1, 'and only once');
+ok(sqlite.prepare(`SELECT notified FROM reminders WHERE id='rm1'`).get().notified === 1 && sqlite.prepare(`SELECT count(*) n FROM notif_inbox WHERE title='Pay rent'`).get().n === 1, 'a due reminder reaches the phone');
+await runJobs(env); ok(sqlite.prepare(`SELECT count(*) n FROM notif_inbox WHERE title='Pay rent'`).get().n === 1, 'and only once');
 sqlite.prepare(`UPDATE push_subs SET endpoint='https://fcm.googleapis.com/fcm/send/gone'`).run(); sqlite.prepare(`UPDATE users SET email='me@example.com' WHERE id=?`).run(uid);
 r = await call('POST', '/api/notify/me', { text: 'Water the plants' }, { ...env, RESEND_API_KEY: 're_test' }); ok(r.body.via === 'email' && !sqlite.prepare(`SELECT 1 FROM push_subs`).get(), 'a dead device is removed and email is used instead');
 r = await call('POST', '/api/sms/start', { phone: '6025550134' }); ok(r.status === 503 && /Notifications are free/.test(r.body.error), 'without a text provider: a clear message, nothing sent');
