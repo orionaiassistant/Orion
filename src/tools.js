@@ -18,8 +18,8 @@ export const TOOLS = [
   T('orion.today', "Today's overview", 'orion', 'read', 'cloud', 'Open reminders due today or overdue, and progress on each goal.', S({})),
   T('reminders.list', "Orion's calendar", 'orion', 'read', 'cloud', "List what is on Orion's calendar (reminders and plans) with ids, soonest first. Use it before changing or removing anything.", S({ include_done: { type: 'boolean' } })),
   T('reminders.add', 'Add reminder', 'orion', 'write', 'cloud', 'Add something to Orion\'s calendar (the This week view in the app). Use this whenever the person asks to add something to their calendar or to remind them. Orion sends a heads-up when it is due.', S({ text: { type: 'string', maxLength: 300 }, due: { type: 'string', description: 'ISO 8601 with time zone' }, repeat: { type: 'string', enum: ['none', 'daily', 'weekdays', 'weekly', 'monthly'], description: 'for repeating items' } }, ['text']), { defaultMode: 'allow' }),
-  T('reminders.update', 'Change a calendar item', 'orion', 'write', 'cloud', "Move, rename or reschedule something on Orion's calendar. Find it with reminders.list first and pass its id.", S({ id: { type: 'string' }, text: { type: 'string', maxLength: 300 }, due: { type: 'string', description: 'new time, ISO 8601 with time zone' }, repeat: { type: 'string', enum: ['none', 'daily', 'weekdays', 'weekly', 'monthly'], description: 'for repeating items' } }, ['id']), { defaultMode: 'allow' }),
-  T('reminders.delete', 'Remove a calendar item', 'orion', 'write', 'cloud', "Remove something from Orion's calendar when the person asks. Find it with reminders.list first and pass its id.", S({ id: { type: 'string' } }, ['id']), { defaultMode: 'allow' }),
+  T('reminders.update', 'Change a calendar item', 'orion', 'write', 'cloud', "Move, rename, reschedule or set something on Orion's calendar to repeat. Pass its id, or words from it (and the day) and Orion finds it.", S({ id: { type: 'string', description: 'the item id if you have it' }, match: { type: 'string', description: 'words from the item, e.g. "lunch with Cara"' }, on: { type: 'string', description: 'the day it is on, YYYY-MM-DD, to tell items apart' }, text: { type: 'string', maxLength: 300, description: 'new title' }, due: { type: 'string', description: 'new time, ISO 8601 with time zone' }, repeat: { type: 'string', enum: ['none', 'daily', 'weekdays', 'weekly', 'monthly'], description: 'for repeating items' } }), { defaultMode: 'allow' }),
+  T('reminders.delete', 'Remove a calendar item', 'orion', 'write', 'cloud', "Remove something from Orion's calendar when the person asks. Pass its id, or words from it (and the day) and Orion finds it.", S({ id: { type: 'string', description: 'the item id if you have it' }, match: { type: 'string', description: 'words from the item, e.g. "lunch with Cara"' }, on: { type: 'string', description: 'the day it is on, YYYY-MM-DD, to tell items apart' } }), { defaultMode: 'allow' }),
   T('reminders.complete', 'Complete reminder', 'orion', 'write', 'cloud', 'Mark a reminder done.', S({ id: { type: 'string' } }, ['id']), { defaultMode: 'allow' }),
   T('orion.quiet', 'Quiet mode', 'orion', 'write', 'cloud', "Pause all of Orion's notifications (reminders, briefings, nudges) until a time the person names, e.g. 'don't disturb me until Monday' or 'I'm driving, hold everything for an hour'. Pass until as ISO 8601 with their offset, or clear: true to end quiet mode now. Calendar items stay on the calendar.", S({ until: { type: 'string' }, clear: { type: 'boolean' } }), { defaultMode: 'allow' }),
   T('goals.list', 'Goals', 'orion', 'read', 'cloud', 'List goals with progress.', S({})),
@@ -91,6 +91,18 @@ export async function useTool(env, userId, name, args = {}, ctx = {}) {
   return { status: task.status, task };
 }
 
+// find one calendar item by id, or by words (+ optional day); explains clearly when it's ambiguous or missing
+async function findItem(db, uid, a) {
+  if (a.id) { const r = await first(db, `SELECT id,text,due_at FROM reminders WHERE id=? AND user_id=?`, String(a.id), uid); if (r) return r; }
+  const q = str(String(a.match || a.text || ''), 100).toLowerCase().replace(/\b(the|my|a|an|on|at|from|calendar|reminder)\b/g, ' ').trim();
+  let rows = await all(db, `SELECT id,text,due_at FROM reminders WHERE user_id=? AND done=0 ORDER BY due_at LIMIT 200`, uid);
+  if (q) { const words = q.split(/\s+/).filter(w => w.length > 1); rows = rows.filter(r => { const t = r.text.toLowerCase(); return words.length && words.every(w => t.includes(w.replace(/'s$/, ''))); }); }
+  if (a.on && /^\d{4}-\d{2}-\d{2}$/.test(a.on)) { const c = Date.parse(a.on + 'T12:00:00Z'); rows = rows.filter(r => r.due_at && Math.abs(Date.parse(r.due_at) - c) < 30 * 36e5); }
+  if (rows.length === 1) return rows[0];
+  if (!rows.length) throw new HttpError(404, 'Nothing on the calendar matches that. Call reminders.list to see what is there.');
+  throw new HttpError(409, 'More than one item matches: ' + rows.slice(0, 5).map(r => `${r.text} (${r.due_at || 'no time'}, id ${r.id})`).join('; ') + '. Ask which one, or pass its id.');
+}
+
 // ---------- executors for cloud tools ----------
 const pct = g => Math.round(Number(g.current) / Number(g.target) * 100);
 export async function execute(env, uid, t, a) {
@@ -114,8 +126,8 @@ export async function execute(env, uid, t, a) {
       return { id: rid, text, due_at: due, repeat: rep, ...(conflicts.length ? { conflicts, note: 'Something else is within an hour of this. Mention it and offer to move one.' } : {}) };
     }
     case 'reminders.update': {
-      const cur = await first(db, `SELECT id,text,due_at FROM reminders WHERE id=? AND user_id=?`, String(a.id), uid); if (!cur) throw new HttpError(404, 'Nothing on the calendar has that id. List the calendar first.');
-      const text = a.text ? str(a.text, 300) : cur.text; let due = cur.due_at;
+      const cur = await findItem(db, uid, a);
+      const text = a.text && a.match ? str(a.text, 300) : (a.text && a.id ? str(a.text, 300) : cur.text); let due = cur.due_at;
       if (a.due) { const d = new Date(a.due); if (isNaN(d)) throw new HttpError(400, 'Use an ISO 8601 date, e.g. 2026-12-04T18:00:00-07:00.'); due = d.toISOString(); }
       const rep = a.repeat === undefined ? undefined : (['daily', 'weekdays', 'weekly', 'monthly'].includes(a.repeat) ? a.repeat : null);
       await run(db, `UPDATE reminders SET text=?,due_at=?,notified=CASE WHEN ?<>coalesce(due_at,'') THEN 0 ELSE notified END WHERE id=? AND user_id=?`, text, due, due || '', cur.id, uid);
@@ -124,7 +136,7 @@ export async function execute(env, uid, t, a) {
       return { id: cur.id, text, due_at: due, updated: true, ...(conflicts.length ? { conflicts, note: 'Something else is within an hour of this. Mention it and offer to move one.' } : {}) };
     }
     case 'reminders.delete': {
-      const cur = await first(db, `SELECT id,text,due_at FROM reminders WHERE id=? AND user_id=?`, String(a.id), uid); if (!cur) throw new HttpError(404, 'Nothing on the calendar has that id. List the calendar first.');
+      const cur = await findItem(db, uid, a);
       await run(db, `DELETE FROM reminders WHERE id=? AND user_id=?`, cur.id, uid);
       return { id: cur.id, text: cur.text, deleted: true };
     }

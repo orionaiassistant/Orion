@@ -56,3 +56,11 @@ ok((await T('orion.quiet', { clear: true })).quiet === false, 'quiet mode off');
   const log = sqlite.prepare(`SELECT ok,provider,to_domain FROM mail_log ORDER BY rowid DESC LIMIT 1`).get();
   ok(log && log.ok === 1 && log.provider === 'resend' && log.to_domain === 'example.com', 'delivery is logged (domain only)');
   globalThis.fetch = real; }
+// find by words + day, no id needed
+await T('reminders.add', { text: "Cara's lunch meeting", due: '2026-12-15T14:00:00-07:00' });
+const byWords = await T('reminders.delete', { match: 'cara lunch', on: '2026-12-15' });
+ok(byWords.deleted && /Cara/.test(byWords.text), 'remove by words and day (no id)');
+await T('reminders.add', { text: 'Gym', due: '2026-12-16T07:00:00-07:00' }); await T('reminders.add', { text: 'Gym', due: '2026-12-18T07:00:00-07:00' });
+let amb; try { await T('reminders.update', { match: 'gym', due: '2026-12-16T08:00:00-07:00' }); } catch (e) { amb = e.status; } ok(amb === 409, 'two matches: asks which one');
+const mv = await T('reminders.update', { match: 'gym', on: '2026-12-18', due: '2026-12-19T09:00:00-07:00' });
+ok(mv.updated && mv.due_at === '2026-12-19T16:00:00.000Z' && mv.text === 'Gym', 'move the Friday gym to Saturday 9am by words + day');
