@@ -131,7 +131,7 @@ export async function sendDueReminders(env) {
   for (const r of due) {
     const claimed = await run(env.DB, `UPDATE reminders SET notified=1 WHERE id=? AND notified=0`, r.id); if (!claimed.meta?.changes) continue;
     if (r.repeat) { try { const nx = await nextOccurrence(env, r); if (nx) await run(env.DB, `INSERT INTO reminders(id,user_id,text,due_at,source,repeat) VALUES(?,?,?,?,?,?)`, id('r_'), r.user_id, r.text, nx, 'repeat', r.repeat); } catch (e) { console.error('repeat', e.message); } }
-    try { if (await notify(env, r.user_id, { title: 'Reminder', body: r.text, url: '/#orion' })) n++; } catch (e) { console.error('reminder', e.message); }
+    try { if (await notify(env, r.user_id, { title: str(r.text, 80) || 'Reminder', body: 'Reminder from Orion · tap Done or Snooze', url: '/#calendar?rem=' + encodeURIComponent(r.id) })) n++; } catch (e) { console.error('reminder', e.message); }
   }
   return n;
 }

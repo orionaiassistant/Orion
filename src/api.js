@@ -318,6 +318,12 @@ export async function userApi(req, env, url, ctx) {
       await run(env.DB, `UPDATE agents SET mode=?,name=?,role=?,instructions=? WHERE id=?`, mode, str(body.name, 40) || a.name, body.role !== undefined ? (str(body.role, 60) || null) : a.role, body.instructions !== undefined ? (str(body.instructions, 2000) || null) : a.instructions, a.id); return json({ ok: true });
     }
     // ---- reminders/goals/memory for the app ----
+    // straight from a notification: mark done, or snooze (default 10 minutes, up to a day)
+    { const rm = p.match(/^\/api\/reminders\/([\w-]+)\/(done|snooze)$/); if (rm && m === 'POST') {
+      const r = await first(env.DB, `SELECT id,text,due_at FROM reminders WHERE id=? AND user_id=?`, rm[1], uid); if (!r) bad('That reminder is gone.', 404);
+      if (rm[2] === 'done') { await run(env.DB, `UPDATE reminders SET done=1 WHERE id=? AND user_id=?`, r.id, uid); return json({ id: r.id, done: true }); }
+      const mins = Math.min(1440, Math.max(1, parseInt(body.minutes, 10) || 10)), due = new Date(Date.now() + mins * 60e3).toISOString();
+      await run(env.DB, `UPDATE reminders SET due_at=?,notified=0,done=0 WHERE id=? AND user_id=?`, due, r.id, uid); return json({ id: r.id, text: r.text, due_at: due, snoozed: mins }); } }
     if (p === '/api/reminders' && m === 'POST') { const o = await useTool(env, uid, 'reminders.add', { text: body.text, due: body.due }, { via: 'app', approved: true }); return json(o.result || {}); }
     if (p === '/api/reminders' && m === 'GET') return json({ reminders: await all(env.DB, `SELECT id,text,due_at,done,repeat FROM reminders WHERE user_id=? AND due_at IS NOT NULL AND due_at>=? ORDER BY due_at LIMIT 300`, uid, new Date(Date.now() - 14 * 864e5).toISOString()) });
     if (p === '/api/goals' && m === 'POST') { const t = str(body.title, 120), target = Number(body.target); if (!t || !(target > 0)) bad('A goal needs a name and a target.'); const gid = id('g_'); await run(env.DB, `INSERT INTO goals(id,user_id,title,unit,target,current,deadline) VALUES(?,?,?,?,?,?,?)`, gid, uid, t, str(body.unit, 12), target, Number(body.current) || 0, str(body.deadline, 10) || null); return json({ id: gid }, 201); }

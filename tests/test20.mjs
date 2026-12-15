@@ -64,3 +64,12 @@ await T('reminders.add', { text: 'Gym', due: '2026-12-16T07:00:00-07:00' }); awa
 let amb; try { await T('reminders.update', { match: 'gym', due: '2026-12-16T08:00:00-07:00' }); } catch (e) { amb = e.status; } ok(amb === 409, 'two matches: asks which one');
 const mv = await T('reminders.update', { match: 'gym', on: '2026-12-18', due: '2026-12-19T09:00:00-07:00' });
 ok(mv.updated && mv.due_at === '2026-12-19T16:00:00.000Z' && mv.text === 'Gym', 'move the Friday gym to Saturday 9am by words + day');
+// done / snooze straight from a notification
+{ const { default: worker } = await import(ROOT + '/src/index.js'); let cookie = '';
+  const call = async (m, p, b) => { const r = await worker.fetch(new Request('https://orion.test' + p, { method: m, headers: { 'Content-Type': 'application/json', 'X-Orion': '1', cookie }, body: b ? JSON.stringify(b) : undefined }), env, { waitUntil: p => p }); const sc = r.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0]; return { s: r.status, j: await r.json().catch(() => ({})) }; };
+  await call('GET', '/api/me'); const me = sqlite.prepare(`SELECT id FROM users ORDER BY rowid DESC LIMIT 1`).get();
+  const rem = await useTool(env, me.id, 'reminders.add', { text: 'Stretch', due: new Date(Date.now() - 60e3).toISOString() }, { approved: true }).then(r => r.result);
+  const sn = await call('POST', `/api/reminders/${rem.id}/snooze`, { minutes: 10 });
+  ok(sn.s === 200 && Math.abs(Date.parse(sn.j.due_at) - Date.now() - 600e3) < 5000, 'snooze moves it 10 minutes out');
+  const other = await call('POST', `/api/reminders/${add.id}/done`); ok(other.s === 404, "can't touch someone else's reminder");
+  const dn = await call('POST', `/api/reminders/${rem.id}/done`); ok(dn.s === 200 && sqlite.prepare('SELECT done FROM reminders WHERE id=?').get(rem.id).done === 1, 'done from the notification'); }
