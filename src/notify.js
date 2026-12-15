@@ -97,6 +97,9 @@ export async function telegramHook(env, req) {
 }
 /* reach a person: notification first (free), then a text (if verified), then email */
 export async function notify(env, uid, { title, body, url }) {
+  // quiet mode ("don't disturb me until Monday"): nothing goes out until it ends; items stay on the calendar
+  const q = (await first(env.DB, `SELECT json_extract(prefs,'$.quietUntil') q FROM users WHERE id=?`, uid).catch(() => null))?.q;
+  if (q && Date.parse(q) > Date.now()) return false;
   if (await pushTo(env, uid, { title, body, url })) return 'push';
   const u = await first(env.DB, `SELECT email,phone_verified,telegram_chat,sms_own FROM users WHERE id=?`, uid);
   if (u?.telegram_chat && await tgSend(env, u.telegram_chat, `${title}: ${body}`.slice(0, 900))) return 'telegram';

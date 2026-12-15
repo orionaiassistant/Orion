@@ -21,6 +21,7 @@ export const TOOLS = [
   T('reminders.update', 'Change a calendar item', 'orion', 'write', 'cloud', "Move, rename or reschedule something on Orion's calendar. Find it with reminders.list first and pass its id.", S({ id: { type: 'string' }, text: { type: 'string', maxLength: 300 }, due: { type: 'string', description: 'new time, ISO 8601 with time zone' }, repeat: { type: 'string', enum: ['none', 'daily', 'weekdays', 'weekly', 'monthly'], description: 'for repeating items' } }, ['id']), { defaultMode: 'allow' }),
   T('reminders.delete', 'Remove a calendar item', 'orion', 'write', 'cloud', "Remove something from Orion's calendar when the person asks. Find it with reminders.list first and pass its id.", S({ id: { type: 'string' } }, ['id']), { defaultMode: 'allow' }),
   T('reminders.complete', 'Complete reminder', 'orion', 'write', 'cloud', 'Mark a reminder done.', S({ id: { type: 'string' } }, ['id']), { defaultMode: 'allow' }),
+  T('orion.quiet', 'Quiet mode', 'orion', 'write', 'cloud', "Pause all of Orion's notifications (reminders, briefings, nudges) until a time the person names, e.g. 'don't disturb me until Monday' or 'I'm driving, hold everything for an hour'. Pass until as ISO 8601 with their offset, or clear: true to end quiet mode now. Calendar items stay on the calendar.", S({ until: { type: 'string' }, clear: { type: 'boolean' } }), { defaultMode: 'allow' }),
   T('goals.list', 'Goals', 'orion', 'read', 'cloud', 'List goals with progress.', S({})),
   T('goals.log', 'Log goal progress', 'orion', 'write', 'cloud', 'Add progress to a goal found by title or id.', S({ goal: { type: 'string' }, amount: { type: 'number' } }, ['goal', 'amount']), { defaultMode: 'allow' }),
   T('memory.save', 'Remember', 'orion', 'write', 'cloud', 'Save a fact or preference about the user.', S({ text: { type: 'string', maxLength: 500 }, kind: { type: 'string', enum: ['fact', 'preference', 'project'] } }, ['text']), { defaultMode: 'allow' }),
@@ -126,6 +127,13 @@ export async function execute(env, uid, t, a) {
       const cur = await first(db, `SELECT id,text,due_at FROM reminders WHERE id=? AND user_id=?`, String(a.id), uid); if (!cur) throw new HttpError(404, 'Nothing on the calendar has that id. List the calendar first.');
       await run(db, `DELETE FROM reminders WHERE id=? AND user_id=?`, cur.id, uid);
       return { id: cur.id, text: cur.text, deleted: true };
+    }
+    case 'orion.quiet': {
+      if (a.clear) { await run(db, `UPDATE users SET prefs=json_remove(coalesce(prefs,'{}'),'$.quietUntil') WHERE id=?`, uid); return { quiet: false }; }
+      const d = new Date(a.until); if (isNaN(d) || d.getTime() <= Date.now()) throw new HttpError(400, 'Give a future time, e.g. 2026-12-21T08:00:00-07:00.');
+      if (d.getTime() > Date.now() + 31 * 864e5) throw new HttpError(400, 'Quiet mode can last up to 31 days.');
+      await run(db, `UPDATE users SET prefs=json_set(coalesce(prefs,'{}'),'$.quietUntil',?) WHERE id=?`, d.toISOString(), uid);
+      return { quiet: true, until: d.toISOString() };
     }
     case 'reminders.complete': { const r = await run(db, `UPDATE reminders SET done=1 WHERE id=? AND user_id=?`, String(a.id), uid); if (!r.meta?.changes) throw new HttpError(404, 'No reminder with that id.'); return { id: a.id, done: true }; }
     case 'goals.list': return { goals: (await all(db, `SELECT id,title,unit,target,current,deadline FROM goals WHERE user_id=? ORDER BY created_at`, uid)).map(x => ({ ...x, percent: pct(x) })) };

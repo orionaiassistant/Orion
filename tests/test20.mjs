@@ -34,3 +34,25 @@ sqlite.exec(`UPDATE reminders SET due_at='${past}' WHERE id='${r.id}'`);
 await sendDueReminders(env).catch(() => 0);
 const next = sqlite.prepare(`SELECT due_at,repeat FROM reminders WHERE text='Standup' AND id<>? `).get(r.id);
 ok(next && next.repeat === 'weekdays' && Date.parse(next.due_at) > Date.now() && !['Sat', 'Sun'].includes(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Phoenix', weekday: 'short' }).format(new Date(next.due_at))), 'repeating item creates the next one on a weekday');
+// quiet mode
+const q = await T('orion.quiet', { until: new Date(Date.now() + 2 * 864e5).toISOString() });
+ok(q.quiet === true, 'quiet mode on');
+const { notify } = await import(ROOT + '/src/notify.js');
+ok((await notify(env, 'u1', { title: 'x', body: 'y' })) === false, 'nothing is sent during quiet mode');
+let bad2; try { await T('orion.quiet', { until: '2020-01-01T00:00:00Z' }); } catch (e) { bad2 = e.status; } ok(bad2 === 400, 'a time in the past is refused');
+ok((await T('orion.quiet', { clear: true })).quiet === false, 'quiet mode off');
+// a brand-new sign-up gets exactly one welcome email, and the delivery is logged
+{ const mails = []; const real = globalThis.fetch; globalThis.fetch = async (u, i = {}) => String(u).startsWith('https://api.resend.com/') ? (mails.push(JSON.parse(i.body)), Response.json({ id: 'em' })) : real(u, i);
+  const env2 = { ...env, RESEND_API_KEY: 're_test' }; const { default: worker } = await import(ROOT + '/src/index.js');
+  let cookie = ''; const call = async (m, p, b) => { const r = await worker.fetch(new Request('https://orion.test' + p, { method: m, headers: { 'Content-Type': 'application/json', 'X-Orion': '1', cookie }, body: b ? JSON.stringify(b) : undefined }), env2, { waitUntil: p => p }); const sc = r.headers.get('set-cookie'); if (sc) cookie = sc.split(';')[0]; return { s: r.status, j: await r.json().catch(() => ({})) }; };
+  await call('GET', '/api/me');
+  const su = await call('POST', '/api/auth/signup', { email: 'newbie@example.com', password: 'Str0ng-pass-123!', name: 'Newbie', birthdate: '2000-01-01', agreeTerms: true });
+  await new Promise(r => setTimeout(r, 50));
+  ok(su.s === 201, 'new account is created');
+  ok(mails.filter(m => (Array.isArray(m.to) ? m.to : [m.to]).includes('newbie@example.com')).length === 1, 'exactly one welcome email goes to the new address');
+  ok(/welcome|orion/i.test(mails[0]?.subject || ''), 'it is the welcome email: ' + (mails[0]?.subject || ''));
+  const again = await call('POST', '/api/auth/signup', { email: 'newbie@example.com', password: 'Str0ng-pass-123!', birthdate: '2000-01-01', agreeTerms: true });
+  ok(again.s === 409 && mails.length === 1, 'signing up twice is refused and sends nothing more');
+  const log = sqlite.prepare(`SELECT ok,provider,to_domain FROM mail_log ORDER BY rowid DESC LIMIT 1`).get();
+  ok(log && log.ok === 1 && log.provider === 'resend' && log.to_domain === 'example.com', 'delivery is logged (domain only)');
+  globalThis.fetch = real; }
