@@ -17,8 +17,8 @@ export const TOOLS = [
   // ---- Orion's own memory and planning (no outside service needed) ----
   T('orion.today', "Today's overview", 'orion', 'read', 'cloud', 'Open reminders due today or overdue, and progress on each goal.', S({})),
   T('reminders.list', "Orion's calendar", 'orion', 'read', 'cloud', "List what is on Orion's calendar (reminders and plans) with ids, soonest first. Use it before changing or removing anything.", S({ include_done: { type: 'boolean' } })),
-  T('reminders.add', 'Add reminder', 'orion', 'write', 'cloud', 'Add something to Orion\'s calendar (the This week view in the app). Use this whenever the person asks to add something to their calendar or to remind them. Orion sends a heads-up when it is due.', S({ text: { type: 'string', maxLength: 300 }, due: { type: 'string', description: 'ISO 8601 with time zone' } }, ['text']), { defaultMode: 'allow' }),
-  T('reminders.update', 'Change a calendar item', 'orion', 'write', 'cloud', "Move, rename or reschedule something on Orion's calendar. Find it with reminders.list first and pass its id.", S({ id: { type: 'string' }, text: { type: 'string', maxLength: 300 }, due: { type: 'string', description: 'new time, ISO 8601 with time zone' } }, ['id']), { defaultMode: 'allow' }),
+  T('reminders.add', 'Add reminder', 'orion', 'write', 'cloud', 'Add something to Orion\'s calendar (the This week view in the app). Use this whenever the person asks to add something to their calendar or to remind them. Orion sends a heads-up when it is due.', S({ text: { type: 'string', maxLength: 300 }, due: { type: 'string', description: 'ISO 8601 with time zone' }, repeat: { type: 'string', enum: ['none', 'daily', 'weekdays', 'weekly', 'monthly'], description: 'for repeating items' } }, ['text']), { defaultMode: 'allow' }),
+  T('reminders.update', 'Change a calendar item', 'orion', 'write', 'cloud', "Move, rename or reschedule something on Orion's calendar. Find it with reminders.list first and pass its id.", S({ id: { type: 'string' }, text: { type: 'string', maxLength: 300 }, due: { type: 'string', description: 'new time, ISO 8601 with time zone' }, repeat: { type: 'string', enum: ['none', 'daily', 'weekdays', 'weekly', 'monthly'], description: 'for repeating items' } }, ['id']), { defaultMode: 'allow' }),
   T('reminders.delete', 'Remove a calendar item', 'orion', 'write', 'cloud', "Remove something from Orion's calendar when the person asks. Find it with reminders.list first and pass its id.", S({ id: { type: 'string' } }, ['id']), { defaultMode: 'allow' }),
   T('reminders.complete', 'Complete reminder', 'orion', 'write', 'cloud', 'Mark a reminder done.', S({ id: { type: 'string' } }, ['id']), { defaultMode: 'allow' }),
   T('goals.list', 'Goals', 'orion', 'read', 'cloud', 'List goals with progress.', S({})),
@@ -101,19 +101,26 @@ export async function execute(env, uid, t, a) {
       const g = await all(db, `SELECT id,title,unit,target,current,deadline FROM goals WHERE user_id=? ORDER BY created_at`, uid);
       return { reminders: r, goals: g.map(x => ({ ...x, percent: pct(x) })) };
     }
-    case 'reminders.list': return { reminders: await all(db, `SELECT id,text,due_at,done FROM reminders WHERE user_id=? AND (? OR done=0) ORDER BY done, due_at IS NULL, due_at LIMIT 100`, uid, a.include_done ? 1 : 0) };
+    case 'reminders.list': return { reminders: await all(db, `SELECT id,text,due_at,done,repeat FROM reminders WHERE user_id=? AND (? OR done=0) ORDER BY done, due_at IS NULL, due_at LIMIT 100`, uid, a.include_done ? 1 : 0) };
     case 'reminders.add': {
       const text = str(a.text, 300); if (!text) throw new HttpError(400, 'The reminder needs some text.');
       let due = null; if (a.due) { const d = new Date(a.due); if (isNaN(d)) throw new HttpError(400, 'Use an ISO 8601 date, e.g. 2026-12-04T18:00:00-07:00.'); due = d.toISOString(); }
-      const rid = id('r_'); await run(db, `INSERT INTO reminders(id,user_id,text,due_at,source) VALUES(?,?,?,?,?)`, rid, uid, text, due, a._source || 'app');
-      return { id: rid, text, due_at: due };
+      const rep = ['daily', 'weekdays', 'weekly', 'monthly'].includes(a.repeat) ? a.repeat : null;
+      // same thing at the same time already? don't add it twice
+      if (due) { const dup = await first(db, `SELECT id,text,due_at,repeat FROM reminders WHERE user_id=? AND done=0 AND due_at=? AND lower(text)=lower(?)`, uid, due, text); if (dup) return { ...dup, already: true }; }
+      const rid = id('r_'); await run(db, `INSERT INTO reminders(id,user_id,text,due_at,source,repeat) VALUES(?,?,?,?,?,?)`, rid, uid, text, due, a._source || 'app', rep);
+      const conflicts = due ? await all(db, `SELECT id,text,due_at FROM reminders WHERE user_id=? AND done=0 AND id<>? AND due_at>? AND due_at<? LIMIT 3`, uid, rid, new Date(Date.parse(due) - 59 * 60e3).toISOString(), new Date(Date.parse(due) + 59 * 60e3).toISOString()) : [];
+      return { id: rid, text, due_at: due, repeat: rep, ...(conflicts.length ? { conflicts, note: 'Something else is within an hour of this. Mention it and offer to move one.' } : {}) };
     }
     case 'reminders.update': {
       const cur = await first(db, `SELECT id,text,due_at FROM reminders WHERE id=? AND user_id=?`, String(a.id), uid); if (!cur) throw new HttpError(404, 'Nothing on the calendar has that id. List the calendar first.');
       const text = a.text ? str(a.text, 300) : cur.text; let due = cur.due_at;
       if (a.due) { const d = new Date(a.due); if (isNaN(d)) throw new HttpError(400, 'Use an ISO 8601 date, e.g. 2026-12-04T18:00:00-07:00.'); due = d.toISOString(); }
+      const rep = a.repeat === undefined ? undefined : (['daily', 'weekdays', 'weekly', 'monthly'].includes(a.repeat) ? a.repeat : null);
       await run(db, `UPDATE reminders SET text=?,due_at=?,notified=CASE WHEN ?<>coalesce(due_at,'') THEN 0 ELSE notified END WHERE id=? AND user_id=?`, text, due, due || '', cur.id, uid);
-      return { id: cur.id, text, due_at: due, updated: true };
+      if (rep !== undefined) await run(db, `UPDATE reminders SET repeat=? WHERE id=? AND user_id=?`, rep, cur.id, uid);
+      const conflicts = due ? await all(db, `SELECT id,text,due_at FROM reminders WHERE user_id=? AND done=0 AND id<>? AND due_at>? AND due_at<? LIMIT 3`, uid, cur.id, new Date(Date.parse(due) - 59 * 60e3).toISOString(), new Date(Date.parse(due) + 59 * 60e3).toISOString()) : [];
+      return { id: cur.id, text, due_at: due, updated: true, ...(conflicts.length ? { conflicts, note: 'Something else is within an hour of this. Mention it and offer to move one.' } : {}) };
     }
     case 'reminders.delete': {
       const cur = await first(db, `SELECT id,text,due_at FROM reminders WHERE id=? AND user_id=?`, String(a.id), uid); if (!cur) throw new HttpError(404, 'Nothing on the calendar has that id. List the calendar first.');

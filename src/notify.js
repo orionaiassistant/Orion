@@ -108,12 +108,26 @@ export async function notify(env, uid, { title, body, url }) {
   if (u?.email && await sendMail(env, u.email, `Orion: ${title}`, `${body}\n\nOpen Orion: ${env.APP_URL}${url || '/#orion'}`)) return 'email';
   return null;
 }
+/* the next time a repeating item comes round, worked out on the person's own clock */
+async function nextOccurrence(env, r) {
+  const tz = (await first(env.DB, `SELECT json_extract(prefs,'$.tz') tz FROM users WHERE id=?`, r.user_id))?.tz || 'UTC';
+  const d = new Date(r.due_at); if (isNaN(d)) return null;
+  const wd = t => { try { return new Intl.DateTimeFormat('en-US', { timeZone: tz, weekday: 'short' }).format(t); } catch { return t.toUTCString().slice(0, 3); } };
+  let n = new Date(d);
+  if (r.repeat === 'daily') n = new Date(d.getTime() + 864e5);
+  else if (r.repeat === 'weekly') n = new Date(d.getTime() + 7 * 864e5);
+  else if (r.repeat === 'monthly') { n = new Date(d); n.setUTCMonth(n.getUTCMonth() + 1); }
+  else if (r.repeat === 'weekdays') { n = new Date(d.getTime() + 864e5); while (['Sat', 'Sun'].includes(wd(n))) n = new Date(n.getTime() + 864e5); }
+  else return null;
+  return n.toISOString();
+}
 /* cron: reminders that just came due */
 export async function sendDueReminders(env) {
-  const due = await all(env.DB, `SELECT id,user_id,text FROM reminders WHERE done=0 AND notified=0 AND due_at IS NOT NULL AND due_at<=? AND due_at>=? LIMIT 100`, now(), new Date(Date.now() - 6 * 3600e3).toISOString());
+  const due = await all(env.DB, `SELECT id,user_id,text,due_at,repeat FROM reminders WHERE done=0 AND notified=0 AND due_at IS NOT NULL AND due_at<=? AND due_at>=? LIMIT 100`, now(), new Date(Date.now() - 6 * 3600e3).toISOString());
   let n = 0;
   for (const r of due) {
     const claimed = await run(env.DB, `UPDATE reminders SET notified=1 WHERE id=? AND notified=0`, r.id); if (!claimed.meta?.changes) continue;
+    if (r.repeat) { try { const nx = await nextOccurrence(env, r); if (nx) await run(env.DB, `INSERT INTO reminders(id,user_id,text,due_at,source,repeat) VALUES(?,?,?,?,?,?)`, id('r_'), r.user_id, r.text, nx, 'repeat', r.repeat); } catch (e) { console.error('repeat', e.message); } }
     try { if (await notify(env, r.user_id, { title: 'Reminder', body: r.text, url: '/#orion' })) n++; } catch (e) { console.error('reminder', e.message); }
   }
   return n;
