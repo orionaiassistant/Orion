@@ -67,6 +67,14 @@ export async function streakApi(env, req, p, m, body, u) {
       streaks: rows.filter(r => r.status === 'active').map(view), invites: rows.filter(r => r.status === 'invited').map(r => ({ ...view(r), from: r.invited_by })) });
   }
 
+  // name check: is a username free to take, or does a friend with that name exist? (only shared usernames are public anyway)
+  if (p === '/api/streaks/name' && m === 'GET') {
+    const n = String(url.searchParams.get('u') || '').trim().replace(/^@/, '').slice(0, 20);
+    if (!nameOk(n)) return json({ name: n, valid: false, available: false, exists: false, self: false });
+    const row = await first(env.DB, `SELECT id FROM users WHERE lower(username)=lower(?)`, n);
+    return json({ name: n, valid: true, available: !row, exists: !!row && row.id !== uid, self: !!row && row.id === uid });
+  }
+
   if (p === '/api/streaks/profile' && m === 'PUT') {
     if (body.username !== undefined) {
       const n = str(body.username, 20).replace(/^@/, '');
