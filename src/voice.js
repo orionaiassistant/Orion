@@ -123,7 +123,9 @@ async function geminiSpeak(env, say, style) {
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
 
 /* speak: returns a Response of MP3 audio, plus which engine was used */
-export async function speak(env, { text, voice, mode, tone = 'neutral', engine, gvoice, premium = true }) {
+const VLANG = { es: 'Spanish', fr: 'French', pt: 'Portuguese', de: 'German', it: 'Italian', zh: 'Mandarin Chinese', ja: 'Japanese', ko: 'Korean', hi: 'Hindi', th: 'Thai' };
+export async function speak(env, { text, voice, mode, tone = 'neutral', engine, gvoice, premium = true, lang = null }) {
+  const L = VLANG[lang] || null;
   const v = 'orion',   // one voice for everyone; older saved choices are ignored
     d = DELIVERY[mode] || DELIVERY.standard, t0 = Date.now(), say = speakable(text);
   const T = TONES[tone] !== undefined ? tone : 'neutral';
@@ -137,7 +139,7 @@ export async function speak(env, { text, voice, mode, tone = 'neutral', engine, 
       if (e === 'gcf') {
         if (!env.AI) throw new Error('no AI binding');
         const cue = [d.cue, TONES[T]].filter(Boolean).join(', ');
-        const text = env.GEMINI_CUES === '0' ? say : `Say this in a ${cue} way, like a calm, impeccably polite AI butler: unhurried, articulate, gently warm, with a soft British polish and a hint of dry wit: ${say}`;
+        const text = env.GEMINI_CUES === '0' ? say : L ? `Say this in ${L}, with natural native ${L} pronunciation, in a ${cue.replace(/, with a soft British polish/, '')} way, like a calm, impeccably polite AI butler: unhurried, articulate, gently warm: ${say}` : `Say this in a ${cue} way, like a calm, impeccably polite AI butler: unhurried, articulate, gently warm, with a soft British polish and a hint of dry wit: ${say}`;
         try {
           const out = await withTimeout(env.AI.run(GEMINI_CF_MODEL, { text, voice: gvoice && GEMINI_PRESETS.includes(gvoice) ? gvoice : (env.GEMINI_VOICE || 'Algieba'), temperature: 0.7 },
             env.AI_GATEWAY ? { gateway: { id: env.AI_GATEWAY } } : undefined), parseInt(env.GEMINI_TIMEOUT_MS || '4500', 10));
@@ -161,6 +163,7 @@ export async function speak(env, { text, voice, mode, tone = 'neutral', engine, 
         const res = await toAudio(out); if (!res) throw new Error('inworld: no audio');
         return { res, engine: 'inworld', firstByteMs: Date.now() - t0 };
       }
+      if (L) throw new Error('aura speaks English only');
       if (!env.AI) throw new Error('no AI binding');
       const out = await env.AI.run(TTS_MODEL, { text: say, speaker: VOICES[v].aura, encoding: 'mp3' }, { returnRawResponse: true });
       const res = await toAudio(out); if (!res) throw new Error('aura: no audio');
@@ -190,9 +193,10 @@ export async function voiceApi(env, req, p, m, body, u) {
   if (used + sec > L.totalSec) return json({ error: "That's today's voice time. Let's keep going in chat, it's unlimited.", code: 'voice_daily', resets: 'tomorrow' }, 429);
   const premium = prem + sec <= L.premiumSec && spent + sec * VOICE_MICRO_PER_SEC <= L.budgetMicro;
   const short = text.length <= 140 && typeof caches !== 'undefined';
-  const ck = short ? new Request(`https://voice-cache.orion/${premium ? 'p' : 's'}/${mode}/${tone}/${encodeURIComponent(text)}`) : null;
+  const ck = short ? new Request(`https://voice-cache.orion/${premium ? 'p' : 's'}/${mode}/${tone}/${VLANG[body.lang] ? body.lang : 'en'}/${encodeURIComponent(text)}`) : null;
   if (ck) { const hit = await caches.default.match(ck).catch(() => null); if (hit) return new Response(hit.body, { headers: { 'Content-Type': hit.headers.get('Content-Type') || 'audio/mpeg', 'X-Orion-Voice-Engine': 'cache', 'Cache-Control': 'private, max-age=600' } }); }
-  const { res, engine } = await speak(env, { text, voice: body.voice, mode, tone, premium });
+  const lang = VLANG[body.lang] ? body.lang : null;
+  const { res, engine } = await speak(env, { text, voice: body.voice, mode, tone, premium, lang });
   const isPrem = engine === 'gcf' || engine === 'gemini';
   try {
     await run(env.DB, `INSERT INTO voice_usage(user_id,day,premium_sec,total_sec) VALUES(?,?,?,?) ON CONFLICT(user_id,day) DO UPDATE SET premium_sec=premium_sec+excluded.premium_sec,total_sec=total_sec+excluded.total_sec`, u.id, day, isPrem ? sec : 0, sec);

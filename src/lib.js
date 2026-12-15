@@ -109,18 +109,20 @@ function textToHtml(env, subject, text) {
   const label = /sign-?in/i.test(subject) ? 'Sign in to Orion' : /password|invite/i.test(subject) ? 'Set your password' : /idea|shipped/i.test(subject) ? 'See what\'s new' : 'Open Orion';
   return emailHtml(env, { title: subject.replace(/^Orion:\s*/, ''), blocks: paras, cta: first ? { label, url: first.replace(/[).,]+$/, '') } : null });
 }
+const mailLog = async (env, to, subject, ok, provider, detail) => { try { await env.DB.prepare(`INSERT INTO mail_log(to_domain,subject,ok,provider,detail) VALUES(?,?,?,?,?)`).bind(String(to || '').split('@')[1] || null, String(subject || '').slice(0, 120), ok ? 1 : 0, provider, detail ? String(detail).slice(0, 300) : null).run(); } catch { } };
 export async function sendMail(env, to, subject, text, html) {
   // 1) Cloudflare Email Service (the EMAIL binding): free to verified addresses, 3,000 a month included on Workers Paid.
   // 2) Resend: free for 3,000 a month (100 a day). Set RESEND_API_KEY.
   const from = env.MAIL_FROM || 'Orion <hello@orionaiassistant.com>';
   const body = html || textToHtml(env, subject, text);
   if (env.EMAIL?.send) {
-    try { const m = from.match(/^(.*?)\s*<([^>]+)>$/); await env.EMAIL.send({ to, from: m ? { name: m[1] || 'Orion', email: m[2] } : from, subject, text, html: body }); return true; }
+    try { const m = from.match(/^(.*?)\s*<([^>]+)>$/); await env.EMAIL.send({ to, from: m ? { name: m[1] || 'Orion', email: m[2] } : from, subject, text, html: body }); await mailLog(env, to, subject, true, 'cloudflare'); return true; }
     catch (e) { console.warn('cloudflare email', e.code || e.message); }
   }
-  if (!env.RESEND_API_KEY) { console.warn('Email not configured:', subject); return false; }
+  if (!env.RESEND_API_KEY) { console.warn('Email not configured:', subject); await mailLog(env, to, subject, false, 'none', 'No email service set up'); return false; }
   const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ from, to: [to], subject, text, html: body, reply_to: env.SUPPORT_EMAIL || undefined }) });
-  if (!r.ok) console.error('email', r.status, (await r.text()).slice(0, 200)); return r.ok;
+  if (!r.ok) { const d = (await r.text()).slice(0, 300); console.error('email', r.status, d); await mailLog(env, to, subject, false, 'resend', r.status + ' ' + d); } else await mailLog(env, to, subject, true, 'resend');
+  return r.ok;
 }
 
 /* ---------- sign-up consent: Terms version and minimum age ---------- */

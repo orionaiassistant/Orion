@@ -5,6 +5,7 @@ import { json, bad, str, id, now, addMs, all, first, run, setCookie, sha256, tok
 import { userApi, deviceApi, welcomeEmail } from './api.js';
 import { adminApi } from './admin.js';
 import { mcp } from './mcp.js';
+import { i18nApi } from './i18n.js';
 import { sendDueEmails } from './mailer.js';
 import { sendDueReminders, telegramHook, pushTo } from './notify.js';
 import { sendStreakEvening } from './streaks.js';
@@ -65,6 +66,7 @@ async function publicApi(req, env, url, ctx) {
     if (s.length < 4 || body.length < 10) bad('Add a subject and a few details.'); if (!emailOk(email)) bad('Add an email so we can reply.');
     const ref = makeRef('SUP'); await run(env.DB, `INSERT INTO support_tickets(id,ref,email,type,subject,body,ip_hash,user_id) VALUES(?,?,?,?,?,?,?,?)`, id('k_'), ref, email, type, s, body, ih, uidS); return json({ ref }, 201);
   }
+  if (p === '/api/i18n' && m === 'POST') { if (req.headers.get('X-Orion') !== '1') bad('Forbidden', 403); return i18nApi(env, req, await req.json().catch(() => ({}))); }
   if (p === '/api/voice/preview' && m === 'POST') return voicePreview(req, env, ctx);
   if (p === '/api/ops/email-preview' && m === 'GET') {           // one-time preview link: sends the welcome email to the owner admin only
     const th = await sha256(url.searchParams.get('t') || ''), row = await first(env.DB, `SELECT value FROM site_content WHERE key='ops_preview'`);
