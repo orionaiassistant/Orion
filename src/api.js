@@ -18,7 +18,7 @@ const SID = '__Host-orion_sid', YEAR = 31536000;
 export async function session(req, env, create = true) {
   const tok = cookies(req)[SID];
   if (tok) {
-    const s = await first(env.DB, `SELECT u.id,u.email,u.name,u.status,u.prefs,u.country,u.terms_version,u.age_confirmed_at FROM user_sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?`, await sha256(tok), now());
+    const s = await first(env.DB, `SELECT u.id,u.email,u.name,u.status,u.prefs,u.country,u.terms_version,u.age_confirmed_at,u.created_at FROM user_sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?`, await sha256(tok), now());
     if (s && s.status === 'active') { const cc = /^[A-Z]{2}$/.test(req.cf?.country || '') && req.cf.country !== 'XX' && req.cf.country !== 'T1' ? req.cf.country : null; if (Math.random() < 0.1 || (cc && cc !== s.country)) await run(env.DB, `UPDATE users SET last_active_at=?,country=coalesce(?,country) WHERE id=?`, now(), cc, s.id); return { user: s }; }
     if (s && s.status !== 'active') throw new HttpError(403, 'This account is paused. Contact support.');
   }
@@ -49,7 +49,7 @@ export async function userApi(req, env, url, ctx) {
       const agents = await all(env.DB, `SELECT id,name,is_second,mode,status FROM agents WHERE user_id=? ORDER BY is_second`, uid);
       const sub = await first(env.DB, `SELECT status FROM subscriptions WHERE user_id=? AND status='active' LIMIT 1`, uid);
       const fo = await founderOf(env, uid), bd = await badgesFor(env, [uid]);
-      return json({ id: uid, email: u.email, signedIn: !!u.email, needsConsent: !!u.email && (!u.age_confirmed_at || u.terms_version !== TERMS_VERSION), termsVersion: TERMS_VERSION, agents, secondAgent: !!sub, founder: fo, badges: bd[uid] || [], prefs: parseJSON(u.prefs, {}), ai: !!env.AI || !!(await first(env.DB, `SELECT default_model FROM ai_config WHERE id=1`))?.default_model, aiMode: aiPrefs(u).mode });
+      return json({ id: uid, email: u.email, signedIn: !!u.email, createdAt: u.created_at || null, needsConsent: !!u.email && (!u.age_confirmed_at || u.terms_version !== TERMS_VERSION), termsVersion: TERMS_VERSION, agents, secondAgent: !!sub, founder: fo, badges: bd[uid] || [], prefs: parseJSON(u.prefs, {}), ai: !!env.AI || !!(await first(env.DB, `SELECT default_model FROM ai_config WHERE id=1`))?.default_model, aiMode: aiPrefs(u).mode });
     }
     // ---- accounts: email + password, and secure reset links ----
     if (p.startsWith('/api/auth/') && m === 'POST') {
