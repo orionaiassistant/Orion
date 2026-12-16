@@ -12,7 +12,7 @@
 
 /* desktop: fill the empty slot, so the grid is three even rows of cards */
 @media (min-width:761px){.bento#bento{grid-auto-flow:dense}.bento#bento>.bt2.w2:last-child{grid-column:span 1}}
-.bv.models{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.bv.models>*{margin:0!important;min-width:0;width:auto!important;white-space:nowrap}@media (max-width:760px){.bv.models>*{font-size:12.5px;padding-left:10px!important;padding-right:10px!important}}
+.bv.models{display:flex!important;flex-wrap:wrap;align-items:flex-start;align-content:flex-start;gap:8px;flex-direction:row!important;height:auto!important}.bv.models>*{margin:0!important;flex:0 0 auto!important;width:auto!important;height:auto!important;white-space:nowrap}@media (max-width:760px){.bv.models{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))}.bv.models>*{font-size:12.5px;padding-left:10px!important;padding-right:10px!important}}
 /* languages in the Talk card */
 .bv.voice{flex-wrap:wrap;row-gap:12px}
 .vlangs{flex:1 0 100%;display:flex;flex-wrap:wrap;gap:6px}
