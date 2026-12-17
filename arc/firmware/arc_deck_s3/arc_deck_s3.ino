@@ -6,8 +6,8 @@
 
     Pi 5 (kiosk + bridge.py) --UART 921600, JSON lines--> ESP32-S3 --USB HID--> host
                                                           |-- I2C --> TCA9548A --> 4x DRV2605L --> LRAs
-                                                          |-- ADC <-- NTC thermistors (coil, surface, ambient)
-                                                          |-- GPIO --> load switch on Qi2 transmitter input
+                                                          |-- ADC <-- NTC thermistors (2 coils, 2 surfaces, ambient)
+                                                          |-- GPIO --> load switches on the two Qi2 transmitters (pod L 25 W, pod R 15 W)
                                                           '-- GPIO <-- hall sensor (magnet in keyboard foot)
 
   Board: ESP32-S3-DevKitC-1. Arduino core esp32 >= 3.0.
@@ -20,6 +20,7 @@
 #include <USB.h>
 #include <USBHIDKeyboard.h>
 #include <USBHIDMouse.h>
+#include <USBHIDConsumerControl.h>
 #include <Wire.h>
 #include <Adafruit_DRV2605.h>
 #include <ArduinoJson.h>
@@ -28,11 +29,15 @@
 constexpr int PIN_UART_RX = 18;   // from Pi TX (GPIO14)
 constexpr int PIN_UART_TX = 17;   // to Pi RX (GPIO15)
 constexpr int PIN_SDA = 8, PIN_SCL = 9;
-constexpr int PIN_NTC_COIL = 4;   // ADC1 pins only (ADC2 is unreliable with radios)
-constexpr int PIN_NTC_SURF = 5;
-constexpr int PIN_NTC_AMB = 6;
-constexpr int PIN_QI_EN = 10;     // HIGH = Qi2 transmitter powered
-constexpr int PIN_HALL = 11;      // DRV5032 output, LOW = magnet present
+// ADC1 pins only (GPIO1-10 on the S3; ADC2 is unreliable with radios)
+constexpr int PIN_NTC_AMB = 1;
+constexpr int PIN_HALL = 11;      // DRV5032 outputs wired-OR, LOW = magnet present
+
+struct PodPins { const char *name; int ntcCoil, ntcSurf, en; };
+constexpr PodPins POD_PINS[2] = {
+  {"L", 4, 5, 12},                // 25 W pod
+  {"R", 6, 7, 13},                // 15 W pod
+};
 
 // ---------- thermal ----------
 constexpr float HARD_CUTOFF_C = 50.0;  // firmware-only limit, above the Pi's 47 C pause
@@ -45,11 +50,12 @@ constexpr int N_LRA = 4;
 
 USBHIDKeyboard Keyboard;
 USBHIDMouse Mouse;
+USBHIDConsumerControl Consumer;
 Adafruit_DRV2605 drv;
 bool drvOk[N_LRA] = {false};
 
-bool piWantsQi = true;      // set by bridge ("q")
-bool hardTripped = false;   // set here, latched until HARD_RESUME_C
+struct PodState { bool piWants = true; bool tripped = false; };  // piWants: from bridge "q"; tripped: latched here
+PodState pod[2];
 bool lastHall = false;
 
 void muxSelect(uint8_t ch) {
@@ -68,12 +74,14 @@ float readNtcC(int pin) {
 }
 
 void applyQi() {
-  digitalWrite(PIN_QI_EN, (piWantsQi && !hardTripped) ? HIGH : LOW);
+  for (int i = 0; i < 2; i++) digitalWrite(POD_PINS[i].en, (pod[i].piWants && !pod[i].tripped) ? HIGH : LOW);
 }
+int podIndex(const char *n) { return (n && n[0] == 'R') ? 1 : 0; }
 
 void releaseAll() {
   Keyboard.releaseAll();
   Mouse.release(MOUSE_LEFT); Mouse.release(MOUSE_RIGHT); Mouse.release(MOUSE_MIDDLE);
+  Consumer.release();
 }
 
 void playHaptic(int zone, int effect) {
@@ -106,8 +114,12 @@ void handle(JsonDocument &m) {
     case 'h':                                     // {"t":"h","z":2,"e":1}
       playHaptic(m["z"], m["e"]);
       break;
-    case 'q':                                     // {"t":"q","on":1}
-      piWantsQi = m["on"].as<int>();
+    case 'c':                                     // {"t":"cc","u":205}  consumer usage: play/pause, volume...
+      Consumer.press(m["u"].as<uint16_t>());
+      Consumer.release();
+      break;
+    case 'q':                                     // {"t":"q","pod":"L","on":1}
+      pod[podIndex(m["pod"])].piWants = m["on"].as<int>();
       applyQi();
       break;
     case 'r':                                     // {"t":"rel"}
@@ -120,7 +132,7 @@ void setup() {
   Serial1.begin(921600, SERIAL_8N1, PIN_UART_RX, PIN_UART_TX);
   Serial1.setRxBufferSize(4096);
 
-  pinMode(PIN_QI_EN, OUTPUT); digitalWrite(PIN_QI_EN, LOW);   // off until the first reading
+  for (auto &p : POD_PINS) { pinMode(p.en, OUTPUT); digitalWrite(p.en, LOW); }   // off until the first reading
   pinMode(PIN_HALL, INPUT_PULLUP);
   analogReadResolution(12);
   analogSetAttenuation(ADC_11db);
@@ -138,6 +150,7 @@ void setup() {
 
   Keyboard.begin();
   Mouse.begin();
+  Consumer.begin();
   USB.productName("Arc Deck");
   USB.manufacturerName("Arc");
   USB.begin();
@@ -162,18 +175,21 @@ void loop() {
   static uint32_t lastTh = 0;
   if (millis() - lastTh >= 500) {
     lastTh = millis();
-    float coil = readNtcC(PIN_NTC_COIL), surf = readNtcC(PIN_NTC_SURF), amb = readNtcC(PIN_NTC_AMB);
-    // A missing coil sensor counts as hot: never charge blind.
-    if (isnan(coil) || coil >= HARD_CUTOFF_C) hardTripped = true;
-    else if (hardTripped && coil <= HARD_RESUME_C) hardTripped = false;
-    applyQi();
-
     JsonDocument r;
     r["t"] = "th";
-    r["coil"] = isnan(coil) ? 99.0 : coil;
-    if (!isnan(surf)) r["surf"] = surf;
+    float amb = readNtcC(PIN_NTC_AMB);
     if (!isnan(amb)) r["amb"] = amb;
-    r["trip"] = hardTripped ? 1 : 0;
+    for (int i = 0; i < 2; i++) {
+      float coil = readNtcC(POD_PINS[i].ntcCoil), surf = readNtcC(POD_PINS[i].ntcSurf);
+      // A missing coil sensor counts as hot: never charge blind.
+      if (isnan(coil) || coil >= HARD_CUTOFF_C) pod[i].tripped = true;
+      else if (pod[i].tripped && coil <= HARD_RESUME_C) pod[i].tripped = false;
+      JsonObject o = r["pods"][POD_PINS[i].name].to<JsonObject>();
+      o["coil"] = isnan(coil) ? 99.0 : coil;
+      if (!isnan(surf)) o["surf"] = surf;
+      o["trip"] = pod[i].tripped ? 1 : 0;
+    }
+    applyQi();
     serializeJson(r, Serial1); Serial1.write('\n');
   }
 

@@ -6,42 +6,37 @@
 <title>Arc OS — Deck</title>
 <style>
   :root {
-    --bg: #07080a;
-    --panel: #0d0f12;
+    --bg: #050607;
+    --glass: #0a0c0e;
+    --panel: #0e1013;
     --key: #121519;
-    --key-hi: #1a1e24;
+    --key-hi: #191d22;
     --line: rgba(255,255,255,.07);
     --line-2: rgba(255,255,255,.14);
     --text: #d9dde3;
     --dim: #6c737d;
-    --accent: #ff5a1f;          /* ember: the one accent */
+    --accent: #ff5a1f;
     --accent-soft: rgba(255,90,31,.16);
     --ok: #46d39a;
     --warn: #ffb020;
     --hot: #ff3b3b;
-    --r: 10px;
-    --gap: 6px;
+    --s: 2;                      /* px per mm, set by JS */
     font-family: ui-sans-serif, -apple-system, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
     user-select: none; -webkit-user-select: none; touch-action: none; }
-  /* carbon weave, very quiet */
-  body::before { content: ""; position: fixed; inset: 0; pointer-events: none; opacity: .5;
-    background:
-      repeating-linear-gradient(45deg, rgba(255,255,255,.012) 0 2px, transparent 2px 4px),
-      repeating-linear-gradient(-45deg, rgba(0,0,0,.25) 0 2px, transparent 2px 4px); }
 
-  #app { position: relative; height: 100%; display: grid; grid-template-rows: 34px 1fr; }
+  #app { height: 100%; display: grid; grid-template-rows: 34px 1fr; }
 
-  /* ---------- status strip ---------- */
+  /* ---------- status strip (kiosk chrome, not part of the deck) ---------- */
   #status { display: flex; align-items: center; gap: 18px; padding: 0 14px; border-bottom: 1px solid var(--line);
-    font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+    font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); white-space: nowrap; overflow: hidden; }
   #status .brand { color: var(--text); font-weight: 600; letter-spacing: .32em; }
   #status .brand b { color: var(--accent); font-weight: 600; }
   #status .item { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
   #status .item strong { color: var(--text); font-weight: 500; }
-  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--dim); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--dim); flex: none; }
   .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
   .dot.warn { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
   .dot.hot { background: var(--hot); box-shadow: 0 0 8px var(--hot); }
@@ -50,56 +45,63 @@
     color: var(--text); font-size: 10px; letter-spacing: .12em; }
   #status button.on { border-color: var(--accent); color: var(--accent); }
 
-  /* ---------- deck ---------- */
-  #deck { position: relative; display: grid; gap: 10px; padding: 10px;
-    grid-template-columns: 0 minmax(0, 1fr) minmax(220px, 28%) 0;
-    grid-template-areas: "left kb pad right"; transition: grid-template-columns .35s cubic-bezier(.2,.8,.2,1); }
-  #deck.docked { grid-template-columns: minmax(150px, 15%) minmax(0, 1fr) minmax(220px, 26%) minmax(150px, 15%); }
+  /* ---------- stage: the 720 x 280 mm deck, drawn at a real scale ---------- */
+  #stage { position: relative; display: flex; align-items: center; justify-content: center; min-height: 0; }
+  #deck { position: relative; background: var(--glass); border-radius: calc(var(--s) * 6px);
+    box-shadow: 0 0 0 1px var(--line), inset 0 1px 0 rgba(255,255,255,.04); overflow: hidden; }
+  #deck::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .6;
+    background: repeating-linear-gradient(45deg, rgba(255,255,255,.01) 0 2px, transparent 2px 4px); }
+  .region { position: absolute; display: flex; gap: calc(var(--s) * 2.5px); transition: left .3s, top .3s, width .3s, height .3s; }
+  .region.col { flex-direction: column; }
+  .region.col > .tile { flex: 0 0 calc(var(--s) * 30px); }
+  .region.hidden { display: none; }
 
-  .edge { overflow: hidden; display: flex; flex-direction: column; gap: var(--gap); opacity: 0; transition: opacity .3s; }
-  #deck.docked .edge { opacity: 1; }
-  #edgeL { grid-area: left; } #edgeR { grid-area: right; }
-
-  /* keyboard */
-  #kbWrap { grid-area: kb; position: relative; min-width: 0; }
-  #kb { position: absolute; inset: 0; display: grid; grid-template-rows: repeat(5, 1fr); gap: var(--gap); transition: opacity .25s; }
-  .row { display: flex; gap: var(--gap); min-height: 0; }
+  /* keys */
+  .kbd { position: absolute; display: grid; gap: calc(var(--s) * 1.6px); }
+  #kb { grid-template-rows: repeat(5, 1fr); }
+  .row { display: flex; gap: calc(var(--s) * 1.6px); min-height: 0; }
   .k { flex: 1 1 0; min-width: 0; position: relative; display: flex; align-items: flex-end; justify-content: flex-start;
-    padding: 0 0 7px 9px; border-radius: var(--r); background: linear-gradient(180deg, var(--key-hi), var(--key));
-    border: 1px solid var(--line); font-size: clamp(10px, 1.35vw, 17px); color: var(--text); transition: background .08s, transform .08s; }
+    padding: 0 0 calc(var(--s) * 1.6px) calc(var(--s) * 2px); border-radius: calc(var(--s) * 2.2px);
+    background: linear-gradient(180deg, var(--key-hi), var(--key)); border: 1px solid var(--line);
+    font-size: calc(var(--s) * 4px); color: var(--text); transition: background .08s, transform .08s; }
   .k.c { justify-content: center; padding-left: 0; }
-  .k.mod { color: var(--dim); font-size: clamp(9px, 1vw, 13px); letter-spacing: .06em; text-transform: uppercase; }
+  .k.mod { color: var(--dim); font-size: calc(var(--s) * 2.5px); letter-spacing: .06em; text-transform: uppercase; }
   .k.down { background: var(--accent-soft); border-color: var(--accent); transform: translateY(1px); }
   .k.latched { border-color: var(--accent); color: var(--accent); }
-  .k .sub { position: absolute; top: 6px; left: 9px; font-size: .7em; color: var(--dim); }
-  #kbWrap.docked #kb { opacity: 0; pointer-events: none; }
+  #numpad { grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(5, 1fr); }
 
-  /* docked keyboard outline */
-  #dockGhost { position: absolute; inset: 0; border: 1px dashed var(--line-2); border-radius: 14px; display: flex; flex-direction: column;
-    align-items: center; justify-content: center; gap: 8px; opacity: 0; pointer-events: none; transition: opacity .25s; }
-  #kbWrap.docked #dockGhost { opacity: 1; }
-  #dockGhost .t { font-size: 12px; letter-spacing: .3em; text-transform: uppercase; color: var(--dim); }
-  #dockGhost .s { font-size: 11px; color: #4a5058; }
+  /* physical keyboard outline (docked) */
+  #ghost { position: absolute; border: 1px dashed var(--line-2); border-radius: calc(var(--s) * 5px);
+    display: none; flex-direction: column; align-items: center; justify-content: center; gap: 6px; cursor: grab;
+    background: repeating-linear-gradient(-45deg, rgba(255,255,255,.015) 0 6px, transparent 6px 12px); }
+  #ghost.on { display: flex; }
+  #ghost.drag { border-color: var(--accent); cursor: grabbing; }
+  #ghost .t { font-size: calc(var(--s) * 3px); letter-spacing: .3em; text-transform: uppercase; color: var(--dim); }
+  #ghost .s { font-size: calc(var(--s) * 2.4px); color: #4a5058; text-align: center; padding: 0 12px; }
 
   /* trackpad */
-  #pad { grid-area: pad; position: relative; border-radius: 16px; border: 1px solid var(--line);
+  #pad { position: relative; flex: 1; border-radius: calc(var(--s) * 5px); border: 1px solid var(--line);
     background: radial-gradient(120% 90% at 50% 0%, #14171c, #0b0d10); overflow: hidden; }
-  #pad .label { position: absolute; left: 14px; bottom: 12px; font-size: 10px; letter-spacing: .3em; color: #3b4047; text-transform: uppercase; }
+  #pad .label { position: absolute; left: 10px; bottom: 8px; font-size: calc(var(--s) * 2.2px); letter-spacing: .3em; color: #3b4047; text-transform: uppercase; }
   .ripple { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; border: 1px solid var(--accent);
     pointer-events: none; animation: rip .45s ease-out forwards; }
   @keyframes rip { from { transform: scale(.4); opacity: .9; } to { transform: scale(1.6); opacity: 0; } }
   .contact { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%;
     background: rgba(255,90,31,.12); border: 1px solid rgba(255,90,31,.5); pointer-events: none; }
 
-  /* edge tiles */
-  .tile { flex: 1 1 0; min-height: 0; border-radius: var(--r); border: 1px solid var(--line); background: var(--panel);
-    display: flex; flex-direction: column; justify-content: center; padding: 8px 12px; gap: 2px; }
-  .tile.btn:active, .tile.btn.down { border-color: var(--accent); background: var(--accent-soft); }
-  .tile .lab { font-size: 9px; letter-spacing: .22em; color: var(--dim); text-transform: uppercase; }
-  .tile .val { font-size: clamp(13px, 1.6vw, 22px); font-variant-numeric: tabular-nums; font-weight: 500; }
+  /* tiles */
+  .tile { flex: 1 1 0; min-width: 0; min-height: 0; border-radius: calc(var(--s) * 3px); border: 1px solid var(--line); background: var(--panel);
+    display: flex; flex-direction: column; justify-content: center; padding: calc(var(--s) * 1.5px) calc(var(--s) * 3px); gap: 1px; overflow: hidden; }
+  .tile.btn.down { border-color: var(--accent); background: var(--accent-soft); }
+  .tile .lab { font-size: calc(var(--s) * 2px); letter-spacing: .22em; color: var(--dim); text-transform: uppercase; white-space: nowrap; }
+  .tile .val { font-size: calc(var(--s) * 4.4px); font-variant-numeric: tabular-nums; font-weight: 500; white-space: nowrap; }
   .tile .val small { font-size: .55em; color: var(--dim); margin-left: 2px; }
-  .bar { height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; margin-top: 4px; }
+  .tile .val.sm { font-size: calc(var(--s) * 3.4px); }
+  .bar { height: 3px; border-radius: 2px; background: var(--line); overflow: hidden; margin-top: 3px; }
   .bar i { display: block; height: 100%; background: var(--accent); transition: width .4s; }
+  .media { flex-direction: row; align-items: center; justify-content: space-around; padding: 0; }
+  .media span { flex: 1; text-align: center; font-size: calc(var(--s) * 4.4px); color: var(--text); padding: 6px 0; border-radius: 6px; }
+  .media span.down { background: var(--accent-soft); color: var(--accent); }
 
   /* ---------- dev drawer ---------- */
   #drawer { position: absolute; right: 10px; top: 44px; width: min(420px, 92vw); max-height: calc(100% - 54px); overflow: auto;
@@ -109,13 +111,14 @@
   #drawer h3 { margin: 0 0 8px; font-size: 10px; letter-spacing: .28em; text-transform: uppercase; color: var(--dim); font-weight: 500; }
   #drawer section { padding: 10px 0; border-bottom: 1px solid var(--line); }
   #drawer section:last-child { border-bottom: 0; }
-  #drawer label { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0; color: var(--text); }
+  #drawer label { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0; }
   #drawer input[type=range] { flex: 1; accent-color: var(--accent); }
-  #drawer .num { width: 52px; text-align: right; font-variant-numeric: tabular-nums; color: var(--dim); }
+  #drawer .num { width: 60px; text-align: right; font-variant-numeric: tabular-nums; color: var(--dim); }
   #drawer button { all: unset; cursor: pointer; padding: 6px 12px; border: 1px solid var(--line-2); border-radius: 8px; margin: 4px 6px 0 0; }
   #drawer button.on { border-color: var(--accent); color: var(--accent); }
-  #chart { width: 100%; height: 120px; display: block; margin-top: 6px; }
-  .legend { display: flex; gap: 14px; color: var(--dim); font-size: 10px; margin-top: 4px; }
+  #drawer .hint { color: var(--dim); margin-top: 6px; }
+  #chart { width: 100%; height: 130px; display: block; margin-top: 6px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; color: var(--dim); font-size: 10px; margin-top: 4px; }
   .legend i { display: inline-block; width: 10px; height: 2px; vertical-align: middle; margin-right: 5px; }
   #log { font-family: ui-monospace, Menlo, monospace; font-size: 10.5px; color: var(--dim); height: 110px; overflow: auto; white-space: pre; }
 </style>
@@ -125,43 +128,48 @@
   <header id="status">
     <span class="brand">AR<b>C</b></span>
     <span class="item"><span class="dot" id="bridgeDot"></span><span id="bridgeTxt">Sim</span></span>
-    <span class="item"><span class="dot" id="qiDot"></span>Qi2 <strong id="qiW">—</strong></span>
-    <span class="item">Coil <strong id="coilT">—</strong></span>
-    <span class="item">Surface <strong id="surfT">—</strong></span>
+    <span class="item"><span class="dot" id="dotL"></span>Pod L <strong id="stL">—</strong></span>
+    <span class="item"><span class="dot" id="dotR"></span>Pod R <strong id="stR">—</strong></span>
     <span class="spacer"></span>
-    <span class="item"><strong id="clock">--:--</strong></span>
+    <span class="item" id="scaleTxt"></span>
     <button id="layoutBtn">Mac</button>
     <button id="devBtn">Dev</button>
   </header>
 
-  <main id="deck">
-    <aside class="edge" id="edgeL"></aside>
-    <div id="kbWrap">
-      <div id="kb"></div>
-      <div id="dockGhost"><div class="t">Physical keyboard</div><div class="s">Keys under the object are off. The edges now hold shortcuts and stats.</div></div>
+  <div id="stage">
+    <div id="deck">
+      <div class="kbd" id="kb"></div>
+      <div class="kbd" id="numpad"></div>
+      <div id="ghost"><div class="t" id="ghostT">Physical keyboard</div><div class="s">Drag to where it sits. Keys under it are off.</div></div>
+      <div class="region" id="rTop"></div>
+      <div class="region" id="rBottom"></div>
+      <div class="region col" id="rLeft"></div>
+      <div class="region col" id="rRight"></div>
     </div>
-    <div id="pad"><span class="label">Trackpad</span></div>
-    <aside class="edge" id="edgeR"></aside>
-  </main>
+  </div>
 
   <div id="drawer">
     <section>
-      <h3>Static object</h3>
-      <button id="simKbBtn">Place keyboard</button>
-      <div style="color:var(--dim);margin-top:6px">Or rest three or more fingers on the keys, still, for 1.2 s.</div>
+      <h3>Physical keyboard on the deck</h3>
+      <button id="dockBtn">Place keyboard</button>
+      <div id="presets"></div>
+      <div class="hint">Drag the outline to match your keyboard; the position is remembered. With hardware, the hall sensors under the glass trigger this. Resting 3+ fingers still on the glass keys for 1.2 s also does.</div>
     </section>
     <section>
-      <h3>Thermal (simulated unless bridge sends readings)</h3>
-      <label>Phone on pad <button id="phoneBtn" class="on">On</button></label>
+      <h3>Charging pods (simulated unless the bridge sends readings)</h3>
+      <label>Pod L · 25 W phone <button id="phoneL" class="on">Device on</button></label>
+      <label>Pod R · 15 W accessory <button id="phoneR" class="on">Device on</button></label>
       <label>Ambient <input type="range" id="amb" min="15" max="40" step="0.5" value="24"><span class="num" id="ambV"></span></label>
-      <label>Heatsink Rθ <input type="range" id="rth" min="1" max="6" step="0.1" value="3.2"><span class="num" id="rthV"></span></label>
+      <label>Heatsink Rθ L <input type="range" id="rthL" min="0.8" max="5" step="0.1" value="2.2"><span class="num" id="rthLV"></span></label>
+      <label>Heatsink Rθ R <input type="range" id="rthR" min="0.8" max="5" step="0.1" value="3.2"><span class="num" id="rthRV"></span></label>
       <label>Sim speed <input type="range" id="speed" min="1" max="60" step="1" value="20"><span class="num" id="speedV"></span></label>
       <canvas id="chart"></canvas>
-      <div class="legend"><span><i style="background:var(--hot)"></i>Coil °C</span><span><i style="background:var(--warn)"></i>Surface °C</span><span><i style="background:var(--ok)"></i>Qi2 W (×3)</span></div>
+      <div class="legend"><span><i style="background:var(--hot)"></i>Coil L °C</span><span><i style="background:var(--warn)"></i>Coil R °C</span><span><i style="background:var(--ok)"></i>Pod L W</span><span><i style="background:#5aa9ff"></i>Pod R W</span></div>
+      <div class="hint">Full 25 W at 24 °C ambient needs Rθ ≈ 1.4 K/W; full 15 W needs ≈ 2.2 K/W.</div>
     </section>
     <section>
       <h3>Bridge</h3>
-      <div style="color:var(--dim)">URL: <span id="bridgeUrl"></span>. Add <code>?bridge=ws://host:8765</code> to change it.</div>
+      <div class="hint">URL: <span id="bridgeUrl"></span>. Add <code>?bridge=ws://host:8765</code> to change it, <code>?pxmm=3.78</code> to draw at true size on a calibrated panel.</div>
       <div id="log"></div>
     </section>
   </div>
@@ -170,31 +178,33 @@
 <script>
 'use strict';
 /* =========================================================================
-   Arc OS Deck — kiosk prototype
-   Runs on the Pi 5 in Chromium kiosk mode. Talks to arc/bridge/bridge.py
-   over WebSocket; the bridge forwards HID + haptics to the ESP32-S3.
-   Without a bridge it runs fully simulated, so it can be demoed anywhere.
+   Arc OS Deck — kiosk prototype, laid out in millimetres.
+
+   The production deck is a 720 x 280 mm flush OLED. Everything here is
+   positioned in mm and drawn at `s` px/mm, so keys keep a real 19.05 mm
+   pitch: on a calibrated panel (?pxmm=) the layout is true size, and on
+   any other screen it is the same layout scaled down.
+
+   Talks to arc/bridge/bridge.py over WebSocket; runs simulated without it.
    ========================================================================= */
-
 const $ = (id) => document.getElementById(id);
+const capture = (el, id) => { try { el.setPointerCapture(id); } catch {} };
 const params = new URLSearchParams(location.search);
+const W = 720, H = 280, U = 19.05, M = 6, G = 6;   // deck size, key unit, outer margin, gap (mm)
 
-/* ---------- log ---------- */
+/* ---------- log + bridge ---------- */
 const logLines = [];
 function log(msg) {
   logLines.push(new Date().toISOString().slice(11, 23) + '  ' + msg);
   if (logLines.length > 200) logLines.shift();
-  const el = $('log'); if (el && $('drawer').classList.contains('open')) { el.textContent = logLines.join('\n'); el.scrollTop = 1e9; }
+  if ($('drawer').classList.contains('open')) { const el = $('log'); el.textContent = logLines.join('\n'); el.scrollTop = 1e9; }
 }
-
-/* ---------- bridge ---------- */
 const BRIDGE_URL = params.get('bridge') || 'ws://localhost:8765';
 $('bridgeUrl').textContent = BRIDGE_URL;
-let ws = null, bridgeLive = false, lastHw = 0;   // lastHw: time of last real thermal reading
-
+let ws = null, bridgeLive = false, lastHw = 0;
 function connect() {
   try { ws = new WebSocket(BRIDGE_URL); } catch { return setTimeout(connect, 3000); }
-  ws.onopen = () => { bridgeLive = true; setBridge(); log('bridge connected'); send({ t: 'hello', v: 1 }); };
+  ws.onopen = () => { bridgeLive = true; setBridge(); log('bridge connected'); send({ t: 'hello', v: 2 }); };
   ws.onclose = () => { if (bridgeLive) log('bridge lost'); bridgeLive = false; setBridge(); setTimeout(connect, 3000); };
   ws.onerror = () => {};
   ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onBridge(m); };
@@ -203,365 +213,424 @@ function send(m) {
   if (bridgeLive && ws.readyState === 1) ws.send(JSON.stringify(m));
   if (m.t !== 'm') log('→ ' + JSON.stringify(m));
 }
-function setBridge() {
-  $('bridgeDot').className = 'dot ' + (bridgeLive ? 'ok' : '');
-  $('bridgeTxt').textContent = bridgeLive ? 'Bridge' : 'Sim';
-}
+function setBridge() { $('bridgeDot').className = 'dot ' + (bridgeLive ? 'ok' : ''); $('bridgeTxt').textContent = bridgeLive ? 'Bridge' : 'Sim'; }
 function onBridge(m) {
-  if (m.t === 'th') {                       // real thermistor readings from the ESP32
+  if (m.t === 'th') {                         // {"t":"th","amb":24,"pods":{"L":{"coil":..,"surf":..,"w":..,"dev":1},"R":{..}}}
     lastHw = performance.now();
-    therm.coil = m.coil; if (m.surf != null) therm.surf = m.surf; if (m.amb != null) therm.amb = m.amb;
-    if (m.w != null) therm.watts = m.w;
-  } else if (m.t === 'obj') {               // hall-sensor / bridge-detected static object
-    setDocked(!!m.on, 'sensor');
-  } else if (m.t === 'qi') {
-    therm.phone = !!m.phone;
-  }
+    for (const id of ['L', 'R']) {
+      const r = m.pods && m.pods[id]; if (!r) continue;
+      const p = pods[id];
+      p.coil = r.coil; if (r.surf != null) p.surf = r.surf; if (r.w != null) p.watts = r.w;
+      if (r.dev != null) p.device = !!r.dev; p.paused = !!r.paused;
+    }
+  } else if (m.t === 'obj') setDocked(!!m.on, 'sensor');
 }
 
-/* ---------- haptics ---------- */
-// DRV2605L library effects: 1 strong click, 4 sharp click, 7 soft bump, 24 sharp tick, 10 double click.
+/* ---------- haptics: 4 LRA zones across the 720 mm deck ---------- */
 const FX = { key: 1, mod: 4, pad: 24, dock: 10 };
-function haptic(x, fx) {
-  const zone = Math.max(0, Math.min(3, Math.floor((x / innerWidth) * 4)));   // 4 LRAs across the deck
+function haptic(clientX, fx) {
+  const r = $('deck').getBoundingClientRect();
+  const zone = Math.max(0, Math.min(3, Math.floor(((clientX - r.left) / r.width) * 4)));
   send({ t: 'h', z: zone, e: fx });
   if (!bridgeLive && navigator.vibrate) navigator.vibrate(8);
 }
 
 /* =========================================================================
-   Keyboard. Every key carries its USB HID usage ID, so the ESP32 just
-   forwards it with pressRaw()/releaseRaw(). No key-mapping on the device.
+   Keys carry USB HID usage IDs; the ESP32 forwards them with pressRaw().
    ========================================================================= */
 const L = (ch) => ({ l: ch.toUpperCase(), h: 4 + ch.charCodeAt(0) - 97 });
 const NUM = '1234567890'.split('').map((d, i) => ({ l: d, h: 30 + i }));
 let mac = (params.get('layout') || 'mac') === 'mac';
-function rows() {
+function rows() {   // each row sums to 15 units, so every key is a true 19.05 mm pitch
   const mods = mac
     ? [{ l: 'ctrl', h: 224, w: 1.25, m: 1 }, { l: 'opt', h: 226, w: 1.25, m: 1 }, { l: 'cmd', h: 227, w: 1.5, m: 1 }]
     : [{ l: 'ctrl', h: 224, w: 1.25, m: 1 }, { l: 'win', h: 227, w: 1.25, m: 1 }, { l: 'alt', h: 226, w: 1.5, m: 1 }];
-  const modsR = mac
-    ? [{ l: 'cmd', h: 231, w: 1.5, m: 1 }, { l: 'opt', h: 230, w: 1.25, m: 1 }]
-    : [{ l: 'alt', h: 230, w: 1.5, m: 1 }, { l: 'ctrl', h: 228, w: 1.25, m: 1 }];
+  const modsR = mac ? [{ l: 'cmd', h: 231, w: 1.25, m: 1 }, { l: 'opt', h: 230, w: 1, m: 1 }]
+                    : [{ l: 'alt', h: 230, w: 1.25, m: 1 }, { l: 'ctrl', h: 228, w: 1, m: 1 }];
   return [
-    [{ l: 'esc', h: 41, m: 1 }, ...NUM, { l: '-', h: 45 }, { l: '=', h: 46 }, { l: 'delete', h: 42, w: 1.6, m: 1 }],
-    [{ l: 'tab', h: 43, w: 1.5, m: 1 }, ...'qwertyuiop'.split('').map(L), { l: '[', h: 47 }, { l: ']', h: 48 }, { l: '\\', h: 49 }],
-    [{ l: 'caps', h: 57, w: 1.8, m: 1 }, ...'asdfghjkl'.split('').map(L), { l: ';', h: 51 }, { l: "'", h: 52 }, { l: 'return', h: 40, w: 1.9, m: 1 }],
-    [{ l: 'shift', h: 225, w: 2.3, m: 1 }, ...'zxcvbnm'.split('').map(L), { l: ',', h: 54 }, { l: '.', h: 55 }, { l: '/', h: 56 }, { l: 'shift', h: 229, w: 2.3, m: 1 }],
-    [...mods, { l: '', h: 44, w: 6 }, ...modsR, { l: '←', h: 80, c: 1 }, { l: '↑', h: 82, c: 1 }, { l: '↓', h: 81, c: 1 }, { l: '→', h: 79, c: 1 }],
+    [{ l: 'esc', h: 41, m: 1 }, ...NUM, { l: '-', h: 45 }, { l: '=', h: 46 }, { l: 'delete', h: 42, w: 2, m: 1 }],
+    [{ l: 'tab', h: 43, w: 1.5, m: 1 }, ...'qwertyuiop'.split('').map(L), { l: '[', h: 47 }, { l: ']', h: 48 }, { l: '\\', h: 49, w: 1.5 }],
+    [{ l: 'caps', h: 57, w: 1.75, m: 1 }, ...'asdfghjkl'.split('').map(L), { l: ';', h: 51 }, { l: "'", h: 52 }, { l: 'return', h: 40, w: 2.25, m: 1 }],
+    [{ l: 'shift', h: 225, w: 2.25, m: 1 }, ...'zxcvbnm'.split('').map(L), { l: ',', h: 54 }, { l: '.', h: 55 }, { l: '/', h: 56 }, { l: 'shift', h: 229, w: 2.75, m: 1 }],
+    [...mods, { l: '', h: 44, w: 5.75 }, ...modsR, { l: '←', h: 80, c: 1 }, { l: '↑↓', h: 82, c: 1, dn: 81 }, { l: '→', h: 79, c: 1 }],
   ];
 }
 const isMod = (h) => h >= 224 && h <= 231;
 
+function keyEl(k) {
+  const el = document.createElement('div');
+  el.className = 'k' + (k.m ? ' mod' : '') + (k.c || k.l.length <= 2 ? ' c' : '');
+  el.style.flexGrow = k.w || 1;
+  el.textContent = k.l; el.dataset.h = k.h; if (k.dn) el.dataset.dn = k.dn;
+  return el;
+}
 function buildKeyboard() {
   const kb = $('kb'); kb.innerHTML = '';
-  for (const r of rows()) {
-    const row = document.createElement('div'); row.className = 'row';
-    for (const k of r) {
-      const el = document.createElement('div');
-      el.className = 'k' + (k.m ? ' mod' : '') + (k.c || k.l.length === 1 ? ' c' : '');
-      el.style.flexGrow = k.w || 1;
-      el.textContent = k.l;
-      el.dataset.h = k.h;
-      row.appendChild(el);
-    }
-    kb.appendChild(row);
+  for (const r of rows()) { const row = document.createElement('div'); row.className = 'row'; r.forEach((k) => row.appendChild(keyEl(k))); kb.appendChild(row); }
+  const np = $('numpad'); np.innerHTML = '';
+  const NP = [['clr', 83], ['/', 84], ['*', 85], ['−', 86], ['7', 95], ['8', 96], ['9', 97], ['+', 87, 'row:span 2'],
+    ['4', 92], ['5', 93], ['6', 94], ['1', 89], ['2', 90], ['3', 91], ['ent', 88, 'row:span 2'], ['0', 98, 'col:span 2'], ['.', 99]];
+  for (const [l, h, span] of NP) {
+    const el = keyEl({ l, h, c: 1, m: l.length > 1 ? 1 : 0 });
+    if (span) el.style[span.startsWith('row') ? 'gridRow' : 'gridColumn'] = span.split(':')[1];
+    np.appendChild(el);
   }
 }
 
-/* Touch handling: pointer events, true multi-touch.
-   - Normal key: HID down on touch, up on release.
-   - Modifier: held while touched; a quick tap latches it for the next key (one-shot).
-   - Static-object rejection: 3+ contacts that stay still for 1.2 s = object on the glass. */
-const touches = new Map();     // pointerId -> { el, h, x0, y0, t0, moved }
+/* ---------- key touch handling (all .k on the deck) ---------- */
+const touches = new Map();
 const latched = new Set();
 const STILL_PX = 6, STILL_MS = 1200, MIN_CONTACTS = 3;
-let docked = false, stillTimer = null;
+let stillTimer = null;
 
+function keyCode(el, e) {   // the ↑↓ key: top half up, bottom half down
+  if (!el.dataset.dn) return +el.dataset.h;
+  const r = el.getBoundingClientRect(); return e.clientY < r.top + r.height / 2 ? +el.dataset.h : +el.dataset.dn;
+}
 function keyDown(el, h, x) {
   el.classList.add('down');
   if (!isMod(h)) for (const m of latched) send({ t: 'k', h: m, d: 1 });
   send({ t: 'k', h, d: 1 });
   haptic(x, isMod(h) ? FX.mod : FX.key);
 }
+function clearLatched() {
+  for (const m of latched) send({ t: 'k', h: m, d: 0 });
+  latched.clear(); document.querySelectorAll('.k.latched').forEach((k) => k.classList.remove('latched'));
+}
 function keyUp(el, h, quickTap) {
   el.classList.remove('down');
-  if (isMod(h) && quickTap) {                     // latch toggle, keep the key held on the host
+  if (isMod(h) && quickTap) {
     if (latched.has(h)) { latched.delete(h); el.classList.remove('latched'); send({ t: 'k', h, d: 0 }); }
     else { latched.add(h); el.classList.add('latched'); }
     return;
   }
   send({ t: 'k', h, d: 0 });
-  if (!isMod(h) && latched.size) {
-    for (const m of latched) send({ t: 'k', h: m, d: 0 });
-    latched.clear(); document.querySelectorAll('.k.latched').forEach((k) => k.classList.remove('latched'));
-  }
+  if (!isMod(h) && latched.size) clearLatched();
 }
-
-$('kb').addEventListener('pointerdown', (e) => {
-  const el = e.target.closest('.k'); if (!el || docked) return;
-  e.preventDefault();
-  el.setPointerCapture?.(e.pointerId);
-  const h = +el.dataset.h;
+const deckEl = $('deck');
+deckEl.addEventListener('pointerdown', (e) => {
+  const el = e.target.closest('.k'); if (!el) return;
+  e.preventDefault(); capture(el, e.pointerId);
+  const h = keyCode(el, e);
   touches.set(e.pointerId, { el, h, x0: e.clientX, y0: e.clientY, t0: performance.now(), moved: false });
-  keyDown(el, h, e.clientX);
-  checkStill();
+  keyDown(el, h, e.clientX); checkStill();
 });
-$('kb').addEventListener('pointermove', (e) => {
+deckEl.addEventListener('pointermove', (e) => {
   const t = touches.get(e.pointerId); if (!t) return;
   if (Math.hypot(e.clientX - t.x0, e.clientY - t.y0) > STILL_PX) { t.moved = true; checkStill(); }
 });
 function endKey(e) {
   const t = touches.get(e.pointerId); if (!t) return;
   touches.delete(e.pointerId);
-  if (!docked) keyUp(t.el, t.h, performance.now() - t.t0 < 250);
+  if (!t.released) keyUp(t.el, t.h, performance.now() - t.t0 < 250);
   checkStill();
 }
-$('kb').addEventListener('pointerup', endKey);
-$('kb').addEventListener('pointercancel', endKey);
+deckEl.addEventListener('pointerup', endKey);
+deckEl.addEventListener('pointercancel', endKey);
 
 function checkStill() {
   clearTimeout(stillTimer);
-  const still = [...touches.values()].filter((t) => !t.moved);
-  if (still.length >= MIN_CONTACTS) stillTimer = setTimeout(() => {
+  if ([...touches.values()].filter((t) => !t.moved).length >= MIN_CONTACTS) stillTimer = setTimeout(() => {
     if ([...touches.values()].filter((t) => !t.moved).length >= MIN_CONTACTS) setDocked(true, 'contacts');
   }, STILL_MS);
-  if (docked && dockSource === 'contacts' && touches.size === 0) setTimeout(() => { if (!touches.size && dockSource === 'contacts') setDocked(false); }, 800);
-}
-
-let dockSource = null;
-function setDocked(on, source) {
-  if (on === docked) return;
-  docked = on; dockSource = on ? source : null;
-  if (on) {   // release everything the object pressed, so no key is stuck down on the host
-    for (const t of touches.values()) { t.el.classList.remove('down'); send({ t: 'k', h: t.h, d: 0 }); }
-    for (const m of latched) send({ t: 'k', h: m, d: 0 });
-    latched.clear(); document.querySelectorAll('.k.latched').forEach((k) => k.classList.remove('latched'));
-    haptic(innerWidth / 2, FX.dock);
-  }
-  $('deck').classList.toggle('docked', on);
-  $('kbWrap').classList.toggle('docked', on);
-  $('simKbBtn').classList.toggle('on', on);
-  $('simKbBtn').textContent = on ? 'Remove keyboard' : 'Place keyboard';
-  log('static object ' + (on ? 'detected (' + source + ')' : 'removed'));
+  if (docked && dockSource === 'contacts' && touches.size === 0)
+    setTimeout(() => { if (!touches.size && dockSource === 'contacts') setDocked(false); }, 800);
 }
 
 /* =========================================================================
-   Trackpad: relative motion with light acceleration, tap = click,
-   two-finger tap = right click, two-finger drag = scroll.
+   Layout. The deck splits around one rectangle: the glass keyboard, or the
+   physical keyboard sitting on the glass. Four regions remain:
+       top strip / bottom strip (as wide as the keyboard), left / right wings.
+   Glass keyboard:    top = shortcuts, bottom = trackpad, left = clock/focus/media, right = numpad + pods
+   Physical keyboard: top = shortcuts, bottom = live stats, right (or the wider wing) = trackpad, other wing = media
    ========================================================================= */
-const pad = $('pad');
-const pts = new Map();
-let padT0 = 0, padMoved = 0, maxFingers = 0, scrollAcc = 0, pend = { dx: 0, dy: 0 };
+const PRESETS = {           // typical outer footprints, mm
+  'Full': { w: 440, h: 135 },
+  'TKL': { w: 360, h: 135 },
+  '75%': { w: 315, h: 125 },
+  '60%': { w: 295, h: 102 },
+};
+const VIRT = { x: (W - 15 * U) / 2, y: 42, w: 15 * U, h: 5 * U };   // 285.75 x 95.25 mm, centred
+const saved = JSON.parse(localStorage.getItem('arc.phys') || 'null');
+let phys = saved || { preset: 'TKL', ...PRESETS.TKL, x: (W - 360) / 2, y: (H - 135) / 2 };
+let docked = false, dockSource = null;
+let s = 2;
 
-pad.addEventListener('pointerdown', (e) => {
-  e.preventDefault(); pad.setPointerCapture?.(e.pointerId);
-  const r = pad.getBoundingClientRect();
-  const dot = document.createElement('div'); dot.className = 'contact';
-  dot.style.left = (e.clientX - r.left) + 'px'; dot.style.top = (e.clientY - r.top) + 'px'; pad.appendChild(dot);
-  pts.set(e.pointerId, { x: e.clientX, y: e.clientY, dot });
-  if (pts.size === 1) { padT0 = performance.now(); padMoved = 0; maxFingers = 1; }
-  maxFingers = Math.max(maxFingers, pts.size);
-});
-pad.addEventListener('pointermove', (e) => {
-  const p = pts.get(e.pointerId); if (!p) return;
-  const dx = e.clientX - p.x, dy = e.clientY - p.y;
-  p.x = e.clientX; p.y = e.clientY;
-  const r = pad.getBoundingClientRect();
-  p.dot.style.left = (e.clientX - r.left) + 'px'; p.dot.style.top = (e.clientY - r.top) + 'px';
-  padMoved += Math.abs(dx) + Math.abs(dy);
-  if (pts.size === 1) {
-    const v = Math.hypot(dx, dy), gain = 1.2 + Math.min(v / 12, 1.8);    // pointer acceleration
-    pend.dx += dx * gain; pend.dy += dy * gain;
-  } else if (pts.size === 2) {
-    scrollAcc += dy / pts.size;
-    const steps = Math.trunc(scrollAcc / 14);
-    if (steps) { send({ t: 'w', v: -steps }); scrollAcc -= steps * 14; }
-  }
-});
-function padEnd(e) {
-  const p = pts.get(e.pointerId); if (!p) return;
-  p.dot.remove(); pts.delete(e.pointerId);
-  if (pts.size === 0) {
-    const quick = performance.now() - padT0 < 220 && padMoved < 10;
-    if (quick) {
-      const b = maxFingers >= 2 ? 2 : 1;           // 1 left, 2 right
-      send({ t: 'b', b, d: 1 }); send({ t: 'b', b, d: 0 });
-      const r = pad.getBoundingClientRect(), rip = document.createElement('div');
-      rip.className = 'ripple'; rip.style.left = (e.clientX - r.left) + 'px'; rip.style.top = (e.clientY - r.top) + 'px';
-      pad.appendChild(rip); setTimeout(() => rip.remove(), 500);
-      haptic(e.clientX, FX.pad);
-    }
-    scrollAcc = 0;
-  }
+// Singletons that the layout moves between regions.
+const tiles = {};
+function tile(id, lab, valHtml, btn) {
+  const t = document.createElement('div'); t.className = 'tile' + (btn ? ' btn' : ''); t.id = id;
+  t.innerHTML = '<span class="lab">' + lab + '</span>' + valHtml;
+  return (tiles[id] = t);
 }
-pad.addEventListener('pointerup', padEnd);
-pad.addEventListener('pointercancel', padEnd);
-
-// Coalesce motion to one HID report per frame (~60 Hz), clamped to HID's int8 range.
-(function flushMotion() {
-  let dx = Math.round(pend.dx), dy = Math.round(pend.dy);
-  if (dx || dy) {
-    dx = Math.max(-127, Math.min(127, dx)); dy = Math.max(-127, Math.min(127, dy));
-    send({ t: 'm', dx, dy }); pend.dx -= dx; pend.dy -= dy;
-  }
-  requestAnimationFrame(flushMotion);
-})();
-
-/* =========================================================================
-   Edge bars: shown when a physical keyboard sits on the deck.
-   Shortcuts send real HID chords; stats are live.
-   ========================================================================= */
-const SHORTCUTS = () => mac ? [
-  { lab: 'Spotlight', keys: [227, 44] },
-  { lab: 'Mission Ctl', keys: [224, 82] },
-  { lab: 'Screenshot', keys: [227, 225, 33] },
-  { lab: 'Lock', keys: [224, 227, 20] },
-] : [
-  { lab: 'Search', keys: [227] },
-  { lab: 'Task view', keys: [227, 43] },
-  { lab: 'Snip', keys: [227, 225, 22] },
-  { lab: 'Lock', keys: [227, 15] },
-];
-function buildEdges() {
-  const L = $('edgeL'); L.innerHTML = '';
-  for (const s of SHORTCUTS()) {
+function buildTiles() {
+  const sc = document.createDocumentFragment();
+  tiles.shortcuts = [];
+  for (const sh of SHORTCUTS()) {
     const t = document.createElement('div'); t.className = 'tile btn';
-    t.innerHTML = '<span class="lab">Shortcut</span><span class="val" style="font-size:clamp(12px,1.2vw,16px)">' + s.lab + '</span>';
+    t.innerHTML = '<span class="lab">Shortcut</span><span class="val sm">' + sh.lab + '</span>';
     t.addEventListener('pointerdown', (e) => {
       e.preventDefault(); t.classList.add('down');
-      for (const h of s.keys) send({ t: 'k', h, d: 1 });
-      for (const h of [...s.keys].reverse()) send({ t: 'k', h, d: 0 });
+      for (const h of sh.keys) send({ t: 'k', h, d: 1 });
+      for (const h of [...sh.keys].reverse()) send({ t: 'k', h, d: 0 });
       haptic(e.clientX, FX.key);
     });
     t.addEventListener('pointerup', () => t.classList.remove('down'));
     t.addEventListener('pointercancel', () => t.classList.remove('down'));
-    L.appendChild(t);
+    tiles.shortcuts.push(t);
   }
-  $('edgeR').innerHTML = `
-    <div class="tile"><span class="lab">Time</span><span class="val" id="eClock">--:--</span></div>
-    <div class="tile"><span class="lab">Qi2 output</span><span class="val" id="eW">—</span><div class="bar"><i id="eWBar" style="width:0"></i></div></div>
-    <div class="tile"><span class="lab">Coil</span><span class="val" id="eCoil">—</span><div class="bar"><i id="eCoilBar" style="width:0"></i></div></div>
-    <div class="tile btn" id="focusTile"><span class="lab">Focus</span><span class="val" id="eFocus">25:00</span></div>`;
-  $('focusTile').addEventListener('pointerdown', (e) => { e.preventDefault(); toggleFocus(); haptic(e.clientX, FX.mod); });
+  tile('clock', 'Time', '<span class="val" id="tClock">--:--</span>');
+  tile('focus', 'Focus', '<span class="val" id="tFocus">25:00</span>', true)
+    .addEventListener('pointerdown', (e) => { e.preventDefault(); focusEnd = focusEnd ? 0 : Date.now() + 25 * 60e3; haptic(e.clientX, FX.mod); });
+  for (const id of ['L', 'R'])
+    tile('pod' + id, 'Pod ' + id + ' · ' + pods[id].maxW + ' W', '<span class="val" id="tW' + id + '">—</span><div class="bar"><i id="tB' + id + '"></i></div>');
+  const media = document.createElement('div'); media.className = 'tile media'; media.id = 'media';
+  // Consumer-control usages are sent as {t:'cc'}; the ESP32 maps them to its consumer-control HID report.
+  for (const [l, cc] of [['⏮', 0xB6], ['⏯', 0xCD], ['⏭', 0xB5], ['−', 0xEA], ['+', 0xE9]]) {
+    const b = document.createElement('span'); b.textContent = l;
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); b.classList.add('down'); send({ t: 'cc', u: cc }); haptic(e.clientX, FX.mod); });
+    b.addEventListener('pointerup', () => b.classList.remove('down'));
+    media.appendChild(b);
+  }
+  tiles.media = media;
+  const pad = document.createElement('div'); pad.id = 'pad'; pad.innerHTML = '<span class="label">Trackpad</span>';
+  tiles.pad = pad; bindPad(pad);
 }
-let focusEnd = 0;
-function toggleFocus() { focusEnd = focusEnd ? 0 : Date.now() + 25 * 60e3; }
+const SHORTCUTS = () => mac ? [
+  { lab: 'Spotlight', keys: [227, 44] }, { lab: 'Mission Ctl', keys: [224, 82] },
+  { lab: 'Screenshot', keys: [227, 225, 33] }, { lab: 'Undo', keys: [227, 29] }, { lab: 'Lock', keys: [224, 227, 20] },
+] : [
+  { lab: 'Search', keys: [227] }, { lab: 'Task view', keys: [227, 43] },
+  { lab: 'Snip', keys: [227, 225, 22] }, { lab: 'Undo', keys: [224, 29] }, { lab: 'Lock', keys: [227, 15] },
+];
+
+function place(el, r) {
+  el.style.left = r.x * s + 'px'; el.style.top = r.y * s + 'px';
+  el.style.width = Math.max(0, r.w) * s + 'px'; el.style.height = Math.max(0, r.h) * s + 'px';
+}
+function fill(regionId, rect, items, col) {
+  const el = $(regionId);
+  el.classList.toggle('col', !!col);
+  const usable = rect.w >= (col ? 40 : 14) && rect.h >= 14 && items.length;
+  el.classList.toggle('hidden', !usable);
+  place(el, rect);
+  el.replaceChildren(...(usable ? items : []));
+}
+function layout() {
+  const k = docked ? phys : VIRT;
+  // Strips hug the keyboard (max 26 mm deep); wings are capped at 110 mm and sit beside it.
+  const topH = Math.min(26, k.y - G - M), botH = Math.min(26, H - M - (k.y + k.h + G));
+  const top = { x: k.x, y: k.y - G - topH, w: k.w, h: topH };
+  const bottom = { x: k.x, y: k.y + k.h + G, w: k.w, h: botH, room: H - M - (k.y + k.h + G) };
+  const lw = k.x - G - M, rw = W - M - (k.x + k.w + G);
+  const left = { x: k.x - G - Math.min(110, lw), y: M, w: Math.min(110, lw), h: H - 2 * M, room: lw };
+  const right = { x: k.x + k.w + G, y: M, w: Math.min(110, rw), h: H - 2 * M, room: rw };
+
+  place($('kb'), VIRT);
+  $('kb').style.display = docked ? 'none' : '';
+  $('ghost').classList.toggle('on', docked);
+  if (docked) { place($('ghost'), phys); $('ghostT').textContent = 'Physical keyboard · ' + phys.preset; }
+
+  if (!docked) {
+    const np = { w: 4 * U, h: 5 * U };
+    place($('numpad'), { x: right.x + 4, y: VIRT.y, ...np });
+    $('numpad').style.display = '';
+    fill('rTop', top, tiles.shortcuts);
+    const padW = Math.min(160, bottom.w), padH = Math.min(110, bottom.room);
+    fill('rBottom', { x: VIRT.x + (VIRT.w - padW) / 2, y: bottom.y, w: padW, h: padH }, [tiles.pad]);
+    fill('rLeft', { x: left.x, y: VIRT.y, w: left.w, h: H - M - VIRT.y }, [tiles.clock, tiles.focus, tiles.media], true);
+    const under = VIRT.y + np.h + G;
+    fill('rRight', { x: right.x + 4, y: under, w: np.w, h: H - M - under }, [tiles.podL, tiles.podR], true);
+  } else {
+    $('numpad').style.display = 'none';
+    // The trackpad goes in the wider wing; the other wing gets media + focus.
+    const padSide = right.room >= left.room ? right : left, other = padSide === right ? left : right;
+    const pw = Math.min(150, padSide.room), ph = Math.min(170, padSide.h);
+    const padRect = { x: padSide === right ? padSide.x : phys.x - G - pw, y: Math.max(M, Math.min(H - M - ph, phys.y + phys.h / 2 - ph / 2)), w: pw, h: ph };
+    fill(padSide === right ? 'rRight' : 'rLeft', padRect, [tiles.pad]);
+    fill(padSide === right ? 'rLeft' : 'rRight', { ...other, y: phys.y, h: H - M - phys.y }, [tiles.media, tiles.focus], true);
+    fill('rTop', top, tiles.shortcuts);
+    fill('rBottom', bottom, [tiles.podL, tiles.podR, tiles.clock]);
+  }
+}
+
+function fit() {
+  const pxmm = +params.get('pxmm');
+  const st = $('stage').getBoundingClientRect();
+  s = pxmm || Math.min((st.width - 20) / W, (st.height - 20) / H);
+  document.documentElement.style.setProperty('--s', s);
+  deckEl.style.width = W * s + 'px'; deckEl.style.height = H * s + 'px';
+  $('scaleTxt').textContent = pxmm ? 'true size' : (s / 3.7795 * 100).toFixed(0) + '% scale';
+  layout();
+}
+
+function setDocked(on, source) {
+  if (on === docked) return;
+  docked = on; dockSource = on ? source : null;
+  if (on) {   // whatever the keyboard pressed on its way down is released
+    for (const t of touches.values()) { t.el.classList.remove('down'); send({ t: 'k', h: t.h, d: 0 }); t.released = true; }
+    clearLatched(); haptic(deckEl.getBoundingClientRect().left + W * s / 2, FX.dock);
+  }
+  $('dockBtn').classList.toggle('on', on); $('dockBtn').textContent = on ? 'Remove keyboard' : 'Place keyboard';
+  log('static object ' + (on ? 'detected (' + source + ')' : 'removed'));
+  layout();
+}
+
+/* drag the outline to calibrate where the physical keyboard sits */
+(function bindGhost() {
+  const g = $('ghost'); let drag = null;
+  g.addEventListener('pointerdown', (e) => { e.preventDefault(); capture(g, e.pointerId); g.classList.add('drag'); drag = { x: e.clientX, y: e.clientY, px: phys.x, py: phys.y }; });
+  g.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    phys.x = Math.max(0, Math.min(W - phys.w, drag.px + (e.clientX - drag.x) / s));
+    phys.y = Math.max(0, Math.min(H - phys.h, drag.py + (e.clientY - drag.y) / s));
+    layout();
+  });
+  const end = () => { if (!drag) return; drag = null; g.classList.remove('drag'); localStorage.setItem('arc.phys', JSON.stringify(phys)); };
+  g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+})();
 
 /* =========================================================================
-   Thermal: first-order model of the stack + the taper policy.
-   The policy here mirrors arc/bridge/thermal.py exactly (same numbers);
-   the bridge is the one that actually switches the Qi2 transmitter.
+   Trackpad
    ========================================================================= */
-const POLICY = {
-  maxW: 15,            // Qi2 MPP ceiling
-  minW: 5,             // floor before pausing
-  taperStartC: 38,     // coil temp where tapering begins
-  taperEndC: 44,       // coil temp where we reach minW
-  pauseC: 47,          // stop charging
-  resumeC: 41,         // resume (hysteresis)
-};
-function allowedWatts(coilC, paused) {
-  if (paused) return coilC <= POLICY.resumeC ? { w: POLICY.maxW, paused: false } : { w: 0, paused: true };
-  if (coilC >= POLICY.pauseC) return { w: 0, paused: true };
-  if (coilC <= POLICY.taperStartC) return { w: POLICY.maxW, paused: false };
-  const f = Math.min(1, (coilC - POLICY.taperStartC) / (POLICY.taperEndC - POLICY.taperStartC));
-  return { w: POLICY.maxW - f * (POLICY.maxW - POLICY.minW), paused: false };
+let pend = { dx: 0, dy: 0 };
+function bindPad(pad) {
+  const pts = new Map(); let t0 = 0, moved = 0, maxF = 0, scrollAcc = 0;
+  pad.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation(); capture(pad, e.pointerId);
+    const r = pad.getBoundingClientRect(), dot = document.createElement('div'); dot.className = 'contact';
+    dot.style.left = (e.clientX - r.left) + 'px'; dot.style.top = (e.clientY - r.top) + 'px'; pad.appendChild(dot);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY, dot });
+    if (pts.size === 1) { t0 = performance.now(); moved = 0; maxF = 1; }
+    maxF = Math.max(maxF, pts.size);
+  });
+  pad.addEventListener('pointermove', (e) => {
+    const p = pts.get(e.pointerId); if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+    const r = pad.getBoundingClientRect(); p.dot.style.left = (e.clientX - r.left) + 'px'; p.dot.style.top = (e.clientY - r.top) + 'px';
+    moved += Math.abs(dx) + Math.abs(dy);
+    // Gain in mm, so pointer feel is the same whatever the panel's pixel density.
+    const mmx = dx / s, mmy = dy / s;
+    if (pts.size === 1) { const v = Math.hypot(mmx, mmy), gain = 4 + Math.min(v * 2, 8); pend.dx += mmx * gain; pend.dy += mmy * gain; }
+    else if (pts.size === 2) { scrollAcc += mmy / 2; const st = Math.trunc(scrollAcc / 3); if (st) { send({ t: 'w', v: -st }); scrollAcc -= st * 3; } }
+  });
+  const end = (e) => {
+    const p = pts.get(e.pointerId); if (!p) return; p.dot.remove(); pts.delete(e.pointerId);
+    if (pts.size) return;
+    if (performance.now() - t0 < 220 && moved < 10) {
+      const b = maxF >= 2 ? 2 : 1; send({ t: 'b', b, d: 1 }); send({ t: 'b', b, d: 0 });
+      const r = pad.getBoundingClientRect(), rip = document.createElement('div'); rip.className = 'ripple';
+      rip.style.left = (e.clientX - r.left) + 'px'; rip.style.top = (e.clientY - r.top) + 'px'; pad.appendChild(rip); setTimeout(() => rip.remove(), 500);
+      haptic(e.clientX, FX.pad);
+    }
+    scrollAcc = 0;
+  };
+  pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
 }
+(function flushMotion() {
+  let dx = Math.round(pend.dx), dy = Math.round(pend.dy);
+  if (dx || dy) { dx = Math.max(-127, Math.min(127, dx)); dy = Math.max(-127, Math.min(127, dy)); send({ t: 'm', dx, dy }); pend.dx -= dx; pend.dy -= dy; }
+  requestAnimationFrame(flushMotion);
+})();
 
-const therm = { amb: 24, coil: 24, surf: 24, watts: 0, phone: true, paused: false };
-const SIM = {
-  eff: 0.72,      // end-to-end Qi efficiency; the rest becomes heat in coil + phone
-  cth: 90,        // J/K, effective heat capacity of coil + ferrite + spreader + heatsink
-  surfLag: 0.18,  // surface tracks coil through the top layer
-  surfDrop: 0.55, // fraction of (coil - ambient) that reaches the surface at steady state
+/* =========================================================================
+   Charging pods. Taper policy mirrors arc/bridge/thermal.py (same numbers).
+   ========================================================================= */
+const POLICY = { taperStartC: 38, taperEndC: 44, pauseC: 47, resumeC: 41 };
+const pods = {
+  L: { maxW: 25, minW: 8, coil: 24, surf: 24, watts: 0, device: true, paused: false },
+  R: { maxW: 15, minW: 5, coil: 24, surf: 24, watts: 0, device: true, paused: false },
 };
+function allowedWatts(p) {
+  const c = p.coil;
+  if (p.paused) { if (c <= POLICY.resumeC) { p.paused = false; return p.maxW; } return 0; }
+  if (c >= POLICY.pauseC) { p.paused = true; return 0; }
+  if (c <= POLICY.taperStartC) return p.maxW;
+  const f = Math.min(1, (c - POLICY.taperStartC) / (POLICY.taperEndC - POLICY.taperStartC));
+  return p.maxW - f * (p.maxW - p.minW);
+}
+const SIM = { eff: 0.72, cth: 110, surfLag: 0.18, surfDrop: 0.55 };
+let amb = 24, lastSim = performance.now(), lastHist = 0;
 const hist = [];
-let lastSim = performance.now(), lastHist = 0, simT = 0;
-
 function stepThermal(now) {
   const dtReal = (now - lastSim) / 1000; lastSim = now;
-  const hw = bridgeLive && now - lastHw < 2000;            // real sensor data wins
-  const speed = +$('speed').value;
-  if (!hw) {
-    const dt = Math.min(dtReal, 0.25) * speed;
-    therm.amb = +$('amb').value;
-    const rth = +$('rth').value;
-    const a = allowedWatts(therm.coil, therm.paused);
-    therm.paused = a.paused;
-    therm.watts = therm.phone ? a.w : 0;
-    const heat = therm.watts * (1 - SIM.eff) / SIM.eff + (therm.phone ? 0.4 : 0.1);   // + standby losses
-    therm.coil += ((heat - (therm.coil - therm.amb) / rth) / SIM.cth) * dt;
-    const surfTarget = therm.amb + (therm.coil - therm.amb) * SIM.surfDrop;
-    therm.surf += (surfTarget - therm.surf) * Math.min(1, SIM.surfLag * dt);
-    simT += dt;
-  } else simT += dtReal;
+  if (bridgeLive && now - lastHw < 2000) { /* real readings */ }
+  else {
+    const dt = Math.min(dtReal, 0.25) * +$('speed').value;
+    amb = +$('amb').value;
+    for (const id of ['L', 'R']) {
+      const p = pods[id], rth = +$('rth' + id).value;
+      const a = allowedWatts(p);
+      p.watts = p.device ? a : 0;
+      const heat = p.watts * (1 - SIM.eff) / SIM.eff + (p.device ? 0.4 : 0.1);
+      p.coil += ((heat - (p.coil - amb) / rth) / SIM.cth) * dt;
+      p.surf += (amb + (p.coil - amb) * SIM.surfDrop - p.surf) * Math.min(1, SIM.surfLag * dt);
+    }
+  }
   if (now - lastHist > 250) {
-    lastHist = now;
-    hist.push({ coil: therm.coil, surf: therm.surf, w: therm.watts });
+    lastHist = now; hist.push({ cL: pods.L.coil, cR: pods.R.coil, wL: pods.L.watts, wR: pods.R.watts });
     if (hist.length > 240) hist.shift();
   }
 }
-
-/* ---------- render ---------- */
-const fmtC = (c) => c.toFixed(1) + '°';
+const podState = (p) => p.paused ? 'hot' : p.coil > POLICY.taperStartC ? 'warn' : p.watts > 0 ? 'ok' : '';
+let focusEnd = 0;
 function render(now) {
   stepThermal(now);
-  const w = therm.watts, c = therm.coil;
-  const state = therm.paused ? 'hot' : c > POLICY.taperStartC ? 'warn' : w > 0 ? 'ok' : '';
-  $('qiDot').className = 'dot ' + state;
-  $('qiW').textContent = therm.paused ? 'paused' : therm.phone ? w.toFixed(1) + ' W' : 'idle';
-  $('coilT').textContent = fmtC(c);
-  $('surfT').textContent = fmtC(therm.surf);
-  const d = new Date(), hhmm = d.toTimeString().slice(0, 5);
-  $('clock').textContent = hhmm;
-  if (docked) {
-    $('eClock').textContent = hhmm;
-    $('eW').innerHTML = (therm.paused ? '0.0' : w.toFixed(1)) + '<small>W</small>';
-    $('eWBar').style.width = (w / POLICY.maxW * 100) + '%';
-    $('eCoil').innerHTML = c.toFixed(1) + '<small>°C</small>';
-    $('eCoilBar').style.width = Math.min(100, (c - 20) / (POLICY.pauseC - 20) * 100) + '%';
-    $('eCoilBar').style.background = state === 'hot' ? 'var(--hot)' : state === 'warn' ? 'var(--warn)' : 'var(--accent)';
-    const left = Math.max(0, focusEnd - Date.now());
-    $('eFocus').textContent = focusEnd ? String(Math.floor(left / 60e3)).padStart(2, '0') + ':' + String(Math.floor(left / 1e3) % 60).padStart(2, '0') : '25:00';
-    if (focusEnd && !left) { focusEnd = 0; haptic(innerWidth / 2, FX.dock); }
+  for (const id of ['L', 'R']) {
+    const p = pods[id], st = podState(p);
+    $('dot' + id).className = 'dot ' + st;
+    $('st' + id).textContent = (p.paused ? 'paused' : p.device ? p.watts.toFixed(1) + ' W' : 'idle') + ' · ' + p.coil.toFixed(1) + '°';
+    tiles['pod' + id].querySelector('.val').innerHTML = (p.paused ? 'paused' : p.watts.toFixed(1) + '<small>W</small>') + ' <small>' + p.coil.toFixed(0) + '°C</small>';
+    const bar = tiles['pod' + id].querySelector('.bar i'); bar.style.width = (p.watts / p.maxW * 100) + '%';
+    bar.style.background = st === 'hot' ? 'var(--hot)' : st === 'warn' ? 'var(--warn)' : 'var(--accent)';
   }
+  tiles.clock.querySelector('.val').textContent = new Date().toTimeString().slice(0, 5);
+  const left = Math.max(0, focusEnd - Date.now());
+  tiles.focus.querySelector('.val').textContent = focusEnd ? String(Math.floor(left / 60e3)).padStart(2, '0') + ':' + String(Math.floor(left / 1e3) % 60).padStart(2, '0') : '25:00';
+  if (focusEnd && !left) focusEnd = 0;
   if ($('drawer').classList.contains('open')) drawChart();
   requestAnimationFrame(render);
 }
-
 function drawChart() {
-  const cv = $('chart'), dpr = devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
-  if (cv.width !== W * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
-  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-  const lo = 15, hi = 55, y = (v) => H - (v - lo) / (hi - lo) * H;
-  g.strokeStyle = 'rgba(255,255,255,.06)'; g.lineWidth = 1; g.font = '9px ui-monospace, monospace'; g.fillStyle = '#4a5058';
-  for (const v of [POLICY.taperStartC, POLICY.pauseC]) { g.beginPath(); g.moveTo(0, y(v)); g.lineTo(W, y(v)); g.stroke(); g.fillText(v + '°', 2, y(v) - 2); }
-  const line = (key, color, scale = 1) => {
-    g.strokeStyle = color; g.lineWidth = 1.5; g.beginPath();
-    hist.forEach((p, i) => { const X = i / 239 * W, Y = y(p[key] * scale); i ? g.lineTo(X, Y) : g.moveTo(X, Y); });
-    g.stroke();
-  };
+  const cv = $('chart'), dpr = devicePixelRatio || 1, Wc = cv.clientWidth, Hc = cv.clientHeight;
+  if (cv.width !== Wc * dpr) { cv.width = Wc * dpr; cv.height = Hc * dpr; }
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, Wc, Hc);
+  const yT = (v) => Hc - (v - 15) / 40 * Hc, yW = (v) => Hc - v / 30 * Hc;
+  g.strokeStyle = 'rgba(255,255,255,.06)'; g.font = '9px ui-monospace, monospace'; g.fillStyle = '#4a5058';
+  for (const v of [POLICY.taperStartC, POLICY.pauseC]) { g.beginPath(); g.moveTo(0, yT(v)); g.lineTo(Wc, yT(v)); g.stroke(); g.fillText(v + '°', 2, yT(v) - 2); }
   const css = getComputedStyle(document.documentElement);
-  line('w', css.getPropertyValue('--ok'), 3);
-  line('surf', css.getPropertyValue('--warn'));
-  line('coil', css.getPropertyValue('--hot'));
+  const line = (key, color, y) => { g.strokeStyle = color; g.lineWidth = 1.5; g.beginPath(); hist.forEach((p, i) => { const X = i / 239 * Wc, Y = y(p[key]); i ? g.lineTo(X, Y) : g.moveTo(X, Y); }); g.stroke(); };
+  line('wL', css.getPropertyValue('--ok'), yW); line('wR', '#5aa9ff', yW);
+  line('cL', css.getPropertyValue('--hot'), yT); line('cR', css.getPropertyValue('--warn'), yT);
 }
 
 /* ---------- controls ---------- */
 function bindRange(id, fmt) { const r = $(id), v = $(id + 'V'); const f = () => v.textContent = fmt(+r.value); r.addEventListener('input', f); f(); }
-bindRange('amb', (v) => v + '°C');
-bindRange('rth', (v) => v.toFixed(1) + ' K/W');
-bindRange('speed', (v) => v + '×');
-$('devBtn').addEventListener('click', () => { const o = $('drawer').classList.toggle('open'); $('devBtn').classList.toggle('on', o); if (o) log('dev drawer'); });
-$('simKbBtn').addEventListener('click', () => setDocked(!docked, 'manual'));
-$('phoneBtn').addEventListener('click', () => { therm.phone = !therm.phone; $('phoneBtn').classList.toggle('on', therm.phone); $('phoneBtn').textContent = therm.phone ? 'On' : 'Off'; });
-$('layoutBtn').addEventListener('click', () => { mac = !mac; $('layoutBtn').textContent = mac ? 'Mac' : 'Win'; buildKeyboard(); buildEdges(); });
+bindRange('amb', (v) => v + '°C'); bindRange('rthL', (v) => v.toFixed(1) + ' K/W'); bindRange('rthR', (v) => v.toFixed(1) + ' K/W'); bindRange('speed', (v) => v + '×');
+$('devBtn').addEventListener('click', () => { const o = $('drawer').classList.toggle('open'); $('devBtn').classList.toggle('on', o); });
+$('dockBtn').addEventListener('click', () => setDocked(!docked, 'manual'));
+for (const id of ['L', 'R']) $('phone' + id).addEventListener('click', (e) => {
+  const p = pods[id]; p.device = !p.device; e.target.classList.toggle('on', p.device); e.target.textContent = p.device ? 'Device on' : 'Empty';
+});
+for (const name of Object.keys(PRESETS)) {
+  const b = document.createElement('button'); b.textContent = name;
+  b.addEventListener('click', () => {
+    const cx = phys.x + phys.w / 2, cy = phys.y + phys.h / 2;
+    phys = { preset: name, ...PRESETS[name] };
+    phys.x = Math.max(0, Math.min(W - phys.w, cx - phys.w / 2)); phys.y = Math.max(0, Math.min(H - phys.h, cy - phys.h / 2));
+    localStorage.setItem('arc.phys', JSON.stringify(phys));
+    document.querySelectorAll('#presets button').forEach((x) => x.classList.toggle('on', x === b));
+    if (!docked) setDocked(true, 'manual'); else layout();
+  });
+  if (name === phys.preset) b.classList.add('on');
+  $('presets').appendChild(b);
+}
+$('layoutBtn').addEventListener('click', () => { mac = !mac; $('layoutBtn').textContent = mac ? 'Mac' : 'Win'; buildKeyboard(); buildTiles(); layout(); });
 $('layoutBtn').textContent = mac ? 'Mac' : 'Win';
-
-// Release all held keys if the page loses focus, so nothing sticks on the host.
 addEventListener('blur', () => { for (const t of touches.values()) { t.el.classList.remove('down'); send({ t: 'k', h: t.h, d: 0 }); } touches.clear(); });
+addEventListener('resize', fit);
 
-buildKeyboard(); buildEdges(); setBridge(); connect();
+buildKeyboard(); buildTiles(); fit(); setBridge(); connect();
 requestAnimationFrame(render);
 </script>
 </body>

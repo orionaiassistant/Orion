@@ -19,10 +19,10 @@ import random
 
 import websockets
 
-from thermal import TaperState, allowed_watts
+from thermal import make_pods
 
 log = logging.getLogger("arc.bridge")
-FORWARD_TO_MCU = {"k", "m", "b", "w", "h"}
+FORWARD_TO_MCU = {"k", "m", "b", "w", "h", "cc"}
 
 
 class Bridge:
@@ -30,8 +30,8 @@ class Bridge:
         self.fake = fake
         self.clients: set = set()
         self.writer = None
-        self.taper = TaperState()
-        self.qi_on = None
+        self.pods = make_pods()
+        self.qi_on = {"L": None, "R": None}
 
     # ---- MCU side ----
     async def open_serial(self, port: str, baud: int):
@@ -58,21 +58,31 @@ class Bridge:
             await self.on_mcu(msg)
 
     async def on_mcu(self, msg: dict):
+        # {"t":"th","amb":24,"pods":{"L":{"coil":..,"surf":..,"trip":0},"R":{...}}}
         if msg.get("t") == "th":
-            w = allowed_watts(msg["coil"], self.taper)
-            on = w > 0
-            if on != self.qi_on:
-                self.qi_on = on
-                self.to_mcu({"t": "q", "on": int(on)})
-                log.info("qi2 %s at coil %.1f C", "on" if on else "PAUSED", msg["coil"])
-            msg["w"] = w if msg.get("phone", 1) else 0
+            for name, r in msg.get("pods", {}).items():
+                pod = self.pods.get(name)
+                if not pod:
+                    continue
+                w = pod.allowed_watts(r["coil"])
+                on = w > 0
+                if on != self.qi_on[name]:
+                    self.qi_on[name] = on
+                    self.to_mcu({"t": "q", "pod": name, "on": int(on)})
+                    log.info("pod %s %s at coil %.1f C", name, "on" if on else "PAUSED", r["coil"])
+                r["w"] = w if r.get("dev", 1) else 0
+                r["paused"] = pod.paused
         await self.broadcast(msg)
 
     async def fake_mcu(self):
-        coil = 30.0
+        coil = {"L": 30.0, "R": 28.0}
+        rise = {"L": 0.45, "R": 0.25}
         while True:
-            coil += (0.35 if self.qi_on is not False else -0.6) + random.uniform(-0.05, 0.05)
-            await self.on_mcu({"t": "th", "coil": round(coil, 2), "surf": round(24 + (coil - 24) * 0.55, 2), "amb": 24})
+            pods = {}
+            for n in coil:
+                coil[n] += (rise[n] if self.qi_on[n] is not False else -0.6) + random.uniform(-0.05, 0.05)
+                pods[n] = {"coil": round(coil[n], 2), "surf": round(24 + (coil[n] - 24) * 0.55, 2)}
+            await self.on_mcu({"t": "th", "amb": 24, "pods": pods})
             await asyncio.sleep(0.5)
 
     # ---- kiosk side ----
