@@ -11,6 +11,7 @@ arc/
   firmware/arc_deck_s3/*.ino        ESP32-S3: USB keyboard+mouse, haptics, thermistors, hard cutoff, hall sensor
   docs/arc-desk-layout.svg          Top view of the 1600 × 800 desk + pod stack section (draw_layout.py makes it)
   docs/design-review.md             What the industrial design description implies; 7 changes
+  docs/blueprint-review.md          Review of blueprints ID-02 (aluminium) and ID-03 (Pro); sheets in docs/blueprints/
   docs/phase1-bom.md                Phase 1 shopping list
   docs/protocol.md                  Message format between the three parts
 ```
