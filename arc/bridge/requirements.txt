@@ -1,0 +1,2 @@
+websockets>=12
+pyserial-asyncio-fast>=0.11
